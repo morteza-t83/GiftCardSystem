@@ -21,4 +21,7 @@ internal sealed class InterruptPaymentStart(IPaymentSimulator simulator, bool af
 
         return await simulator.StartAsync(command, cancellationToken);
     }
+
+    public Task<SimulatedOutcomeSelection> SelectOutcomeAsync(Guid attemptId, PaymentStatus outcome, CancellationToken cancellationToken) =>
+        simulator.SelectOutcomeAsync(attemptId, outcome, cancellationToken);
 }

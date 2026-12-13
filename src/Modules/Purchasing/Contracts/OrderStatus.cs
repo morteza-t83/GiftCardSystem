@@ -2,5 +2,6 @@ namespace GiftCardSystem.Purchasing.Contracts;
 
 public enum OrderStatus
 {
-    AwaitingPayment = 0
+    AwaitingPayment = 0,
+    Paid = 1
 }

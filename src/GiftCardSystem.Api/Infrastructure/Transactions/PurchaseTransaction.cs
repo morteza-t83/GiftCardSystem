@@ -5,7 +5,7 @@ using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 
 namespace GiftCardSystem.Api.Infrastructure.Transactions;
 
-internal sealed class CheckoutTransaction(
+internal sealed class PurchaseTransaction(
     DbConnection connection, PurchasingDatabase purchasing, PaymentsDatabase payments)
 {
     public async Task<T> RunAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)

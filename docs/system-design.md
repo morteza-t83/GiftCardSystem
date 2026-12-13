@@ -102,7 +102,7 @@ Order and payment statuses use strongly typed enums with explicit numeric values
 
 | Persisted status | Numeric values |
 | --- | --- |
-| Order | AwaitingPayment = 0 |
+| Order | AwaitingPayment = 0, Paid = 1 |
 | Payment Attempt and simulated payment | Pending = 0, Succeeded = 1, Failed = 2 |
 
 Keep assigned values stable. The status migrations convert existing rows from enum names to their corresponding integer values.

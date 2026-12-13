@@ -6,7 +6,7 @@ using GiftCardSystem.Purchasing.Contracts;
 namespace GiftCardSystem.Api.Application.Checkout;
 
 internal sealed class StartCheckout(IOrders orders, IPaymentAttempts attempts,
-    CheckoutTransaction transaction, RecoverPaymentStart paymentStart)
+    PurchaseTransaction transaction, RecoverPaymentStart paymentStart)
 {
     public async Task<CheckoutResult> ExecuteAsync(StartOrderCommand command, CancellationToken cancellationToken)
     {

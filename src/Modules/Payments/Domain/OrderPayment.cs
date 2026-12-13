@@ -11,4 +11,14 @@ internal sealed class OrderPayment
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(order.PayableAmount);
         InitialAttempt = new(Guid.NewGuid(), order.OrderId, order.PayableAmount, PaymentStatus.Pending);
     }
+
+    public static PaymentStatus ApplyOutcome(PaymentStatus current, PaymentStatus outcome)
+    {
+        if (outcome is not (PaymentStatus.Succeeded or PaymentStatus.Failed))
+        {
+            throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
+
+        return current == PaymentStatus.Pending ? outcome : current;
+    }
 }
