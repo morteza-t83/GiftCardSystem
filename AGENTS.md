@@ -22,3 +22,9 @@ If authoritative documents conflict, ask for clarification rather than silently 
 
 - Use the ubiquitous language defined in the project glossary.
 - Avoid unnecessary abstractions and premature generalization.
+
+## Git Workflow
+
+- Name branches `<type>/<ticket-id>-<short-description>`. Use a short, lowercase, hyphen-separated description.
+- Choose a type that matches the work, such as `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `ci`, `build`, or `perf`.
+- Follow `feat/1-registration` as an example. Do not use the `codex/` prefix.
