@@ -1,5 +1,6 @@
 using GiftCardSystem.Api.Application.Orders;
 using GiftCardSystem.Api.Infrastructure.Transactions;
+using GiftCardSystem.Loyalty.Contracts;
 using GiftCardSystem.Payments.Contracts;
 using GiftCardSystem.Purchasing.Contracts;
 
@@ -7,7 +8,7 @@ namespace GiftCardSystem.Api.Application.Payments;
 
 internal sealed class ReconcilePaymentAttempt(
     TrackOrders tracking, RecoverPaymentStart paymentStart, PurchaseTransaction transaction, IOrders orders,
-    IPaymentAttempts attempts, IssueOrderGiftCards issuance, ILogger<ReconcilePaymentAttempt> logger)
+    IPaymentAttempts attempts, ILoyaltyAccounts loyalty, IssueOrderGiftCards issuance, ILogger<ReconcilePaymentAttempt> logger)
 {
     public async Task<ReconciledPaymentAttempt?> ExecuteAsync(Guid userId, Guid attemptId, CancellationToken cancellationToken)
     {
@@ -42,9 +43,18 @@ internal sealed class ReconcilePaymentAttempt(
         {
             var lockedOrder = await orders.LockForPaymentAsync(userId, order, cancellationToken);
             var (recorded, applied) = await attempts.ApplyOutcomeAsync(attempt, outcome.Status, cancellationToken);
-            var orderStatus = applied
-                ? await orders.ApplyPaymentOutcomeAsync(lockedOrder, recorded.Status == PaymentStatus.Succeeded, cancellationToken)
-                : lockedOrder.Status;
+            if (!applied)
+            {
+                return new ReconciledPaymentAttempt(recorded, lockedOrder.Status);
+            }
+
+            var succeeded = recorded.Status == PaymentStatus.Succeeded;
+            var orderStatus = await orders.ApplyPaymentOutcomeAsync(lockedOrder, succeeded, cancellationToken);
+            if (lockedOrder.Points > 0)
+            {
+                await loyalty.SettleReservationAsync(new(userId, recorded.PaymentAttemptId, succeeded), cancellationToken);
+            }
+
             return new ReconciledPaymentAttempt(recorded, orderStatus);
         }, cancellationToken);
 

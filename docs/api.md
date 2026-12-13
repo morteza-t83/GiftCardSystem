@@ -57,8 +57,8 @@ Actor UserId is not an input to user operations; it comes from authentication.
 
 - All user resources, including the simulator endpoint, require authentication and ownership checks. Only catalog, registration, and login are public.
 - A quote checks the buyer's current available points without reserving them. Checkout rechecks state and available points under the approved locks.
-- A quote returns 400 with `DiscountCapExceeded` when the selected discount exceeds 50% of the card total plus fees.
-- After checking cart ownership and the discount cap, a quote returns 400 with `InsufficientPoints` when the requested point count exceeds the balance minus reserved points.
+- Quote and Checkout return 400 with `DiscountCapExceeded` when the selected discount exceeds 50% of the card total plus fees.
+- After checking cart ownership and the discount cap, a quote returns 400 with `InsufficientPoints` when the requested point count exceeds the balance minus reserved points. Checkout returns 409 with the same code when the available points cannot cover the requested reservation.
 - Change an item's amount by removing it and adding the new amount. No separate amount-edit operation or pre-payment order-creation API is required.
 - A terminal simulator outcome is not reset. Repeating the same outcome is ineffective; requesting the opposite terminal outcome is a conflict.
 - Selecting Pending returns 400 with `InvalidPaymentOutcome`. Selecting the opposite terminal outcome returns 409 with `PaymentOutcomeConflict`. A missing or foreign-owned attempt returns 404 with `PaymentAttemptNotFound` on both payment endpoints.

@@ -55,10 +55,15 @@ internal static class CartEndpoints
     private static async Task<IResult> CheckoutAsync(Guid cartId, CheckoutRequest request, ClaimsPrincipal actor,
         StartCheckout checkout, LinkGenerator links, HttpContext context, CancellationToken cancellationToken)
     {
-        var result = await checkout.ExecuteAsync(actor.ToCheckoutCommand(cartId), cancellationToken);
+        var result = await checkout.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
         if (result.Error is { } error)
         {
             return error.ToHttpResult();
+        }
+
+        if (result.InsufficientPoints)
+        {
+            return ApiErrors.Result(409, "InsufficientPoints", "Not enough available points.");
         }
 
         var recoveryPath = links.GetPathByName(context, PaymentAttemptEndpoints.ReconcileRoute,

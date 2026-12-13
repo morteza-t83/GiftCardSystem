@@ -21,7 +21,7 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         }
 
         var items = await database.ReadCartItemsAsync(cart.CartId, cancellationToken);
-        var pricing = new Cart(cart.PaymentInProgress, items).QuoteCheckout();
+        var pricing = new Cart(cart.PaymentInProgress, items).QuoteCheckout(command.Discount);
         if (pricing.Error is { } error)
         {
             return new(error);
@@ -32,12 +32,11 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         await database.Carts.Where(row => row.CartId == cart.CartId)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, true), cancellationToken);
 
-        const int points = 0;
         var price = pricing.Quote!;
         if (previousOrder is not null)
         {
             var previous = ToInfo(previousOrder);
-            if (Order.HasSameTerms(previous, items, points, price.Discount))
+            if (Order.HasSameTerms(previous, items, command.Points, price.Discount))
             {
                 return new(Order: previous);
             }
@@ -55,7 +54,7 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
             Status = OrderStatus.AwaitingPayment,
             CardTotal = price.CardTotal,
             Fee = price.Fee,
-            Points = points,
+            Points = command.Points,
             Discount = price.Discount,
             PayableAmount = price.PayableAmount,
             Items = items.Select(item => new OrderItemRow { Amount = item.Amount, Quantity = item.Quantity }).ToList()

@@ -4,7 +4,6 @@ using GiftCardSystem.Identity.Contracts;
 using GiftCardSystem.Loyalty.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using System.Net.Http.Json;
 
 namespace GiftCardSystem.IntegrationTests;
 
@@ -97,6 +96,12 @@ public sealed class RegistrationTests
 
         public Task<bool> HasAvailablePointsAsync(Guid userId, int points, CancellationToken cancellationToken) =>
             inner.HasAvailablePointsAsync(userId, points, cancellationToken);
+
+        public Task<bool> TryReserveAsync(ReservePointsCommand command, CancellationToken cancellationToken) =>
+            inner.TryReserveAsync(command, cancellationToken);
+
+        public Task SettleReservationAsync(SettlePointReservationCommand command, CancellationToken cancellationToken) =>
+            inner.SettleReservationAsync(command, cancellationToken);
 
         public int CalculatePurchasePoints(long paidAmount) => inner.CalculatePurchasePoints(paidAmount);
 
