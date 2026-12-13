@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using GiftCardSystem.Api.Application.Carts;
+using GiftCardSystem.Api.Application.Checkout;
 using GiftCardSystem.Api.Endpoints.Common;
+using GiftCardSystem.Api.Endpoints.Payments;
 using GiftCardSystem.Purchasing.Contracts;
 
 namespace GiftCardSystem.Api.Endpoints.Carts;
@@ -14,6 +16,9 @@ internal static class CartEndpoints
         carts.MapGet("", ListAsync).Produces<CartInfo[]>(200).ProducesErrors(401, 500);
         carts.MapGet("/{cartId:guid}", ReadAsync).WithName("ReadCart")
             .Produces<CartInfo>(200).ProducesErrors(401, 404, 500);
+        carts.MapPost("/{cartId:guid}/checkout", CheckoutAsync)
+            .ValidateRequest<CheckoutRequest>(CheckoutRequestValidator.Validate)
+            .Produces<CheckoutResponse>(201).Produces<CheckoutResponse>(202).ProducesErrors(400, 401, 404, 409, 415, 500);
         carts.MapPost("/{cartId:guid}/quote", QuoteAsync)
             .ValidateRequest<QuoteCartRequest>(QuoteCartRequestValidator.Validate)
             .Produces<CartQuoteInfo>(200).ProducesErrors(400, 401, 404, 415, 500);
@@ -45,6 +50,23 @@ internal static class CartEndpoints
     {
         var result = await addItem.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
         return result.Error is { } error ? error.ToHttpResult() : Results.Ok(result.Item);
+    }
+
+    private static async Task<IResult> CheckoutAsync(Guid cartId, CheckoutRequest request, ClaimsPrincipal actor,
+        StartCheckout checkout, LinkGenerator links, HttpContext context, CancellationToken cancellationToken)
+    {
+        var result = await checkout.ExecuteAsync(actor.ToCheckoutCommand(cartId), cancellationToken);
+        if (result.Error is { } error)
+        {
+            return error.ToHttpResult();
+        }
+
+        var recoveryPath = links.GetPathByName(context, PaymentAttemptEndpoints.ReconcileRoute,
+            new { attemptId = result.Attempt!.PaymentAttemptId })!;
+        var response = result.ToResponse(recoveryPath);
+        return result.StartAvailable
+            ? Results.CreatedAtRoute("ReadOrder", new { response.OrderId }, response)
+            : Results.Accepted(recoveryPath, response);
     }
 
     private static async Task<IResult> QuoteAsync(Guid cartId, QuoteCartRequest request,

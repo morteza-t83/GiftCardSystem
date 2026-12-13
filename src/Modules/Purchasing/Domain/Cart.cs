@@ -7,6 +7,16 @@ internal sealed class Cart(bool paymentInProgress, IEnumerable<CartItem> items)
     private const int MaximumQuantity = 30;
     private readonly Dictionary<Guid, CartItem> itemsById = items.ToDictionary(item => item.ItemId);
 
+    public CartQuoteResult QuoteCheckout()
+    {
+        if (paymentInProgress)
+        {
+            return new(CartError.CartPaymentInProgress);
+        }
+
+        return itemsById.Count == 0 ? new(CartError.CartEmpty) : CartPricing.Quote(itemsById.Values, discount: 0);
+    }
+
     public CartItemChange Add(int amount, int quantity)
     {
         if (paymentInProgress)

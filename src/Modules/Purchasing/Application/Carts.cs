@@ -52,19 +52,13 @@ internal sealed class Carts(PurchasingDbContext database) : ICarts
         Func<Cart, CartItemChange> change, CancellationToken cancellationToken)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        var matches = await database.Carts.FromSql($"""
-            SELECT * FROM purchasing."Carts"
-            WHERE "CartId" = {cartId} AND "UserId" = {userId}
-            FOR UPDATE
-            """).AsNoTracking().ToListAsync(cancellationToken);
-        var row = matches.SingleOrDefault();
+        var row = await database.LockCartAsync(userId, cartId, cancellationToken);
         if (row is null)
         {
             return new(CartError.CartNotFound);
         }
 
-        var items = await database.CartItems.Where(item => item.CartId == cartId)
-            .Select(item => new CartItem(item.ItemId, item.Amount, item.Quantity)).ToListAsync(cancellationToken);
+        var items = await database.ReadCartItemsAsync(cartId, cancellationToken);
         var (error, before, after) = change(new Cart(row.PaymentInProgress, items));
         if (error is not null)
         {

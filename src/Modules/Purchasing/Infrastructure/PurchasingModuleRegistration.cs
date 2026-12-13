@@ -15,6 +15,7 @@ public static class PurchasingModuleRegistration
             options.UseNpgsql(provider.GetRequiredService<DbConnection>(), postgres =>
                 postgres.MigrationsHistoryTable("__EFMigrationsHistory", "purchasing")));
         services.AddScoped<ICarts, Carts>();
+        services.AddScoped<IOrders, Orders>();
         services.AddScoped(provider => new PurchasingDatabase(provider.GetRequiredService<PurchasingDbContext>()));
     }
 }
