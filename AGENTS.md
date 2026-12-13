@@ -34,3 +34,4 @@ If authoritative documents conflict, ask for clarification rather than silently 
 - Name branches `<type>/<ticket-id>-<short-description>`. Use a short, lowercase, hyphen-separated description.
 - Choose a type that matches the work, such as `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `ci`, `build`, or `perf`.
 - Follow `feat/1-registration` as an example. Do not use the `codex/` prefix.
+- Use Conventional Commits for every PR title. Write it as the squash-merge commit subject in the form `<type>[optional scope][!]: <description>`, and summarize the whole PR.
