@@ -2,11 +2,13 @@
   <Project Path="src/GiftCardSystem.Api/GiftCardSystem.Api.csproj" />
   <!-- Add future module and test projects to their corresponding solution folders. -->
   <Folder Name="/Modules/">
+    <Project Path="src/Modules/Catalog/Catalog.csproj" />
     <Project Path="src/Modules/Identity/Identity.csproj" />
     <Project Path="src/Modules/Loyalty/Loyalty.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/GiftCardSystem.IntegrationTests/GiftCardSystem.IntegrationTests.csproj" />
+    <Project Path="tests/GiftCardSystem.UnitTests/GiftCardSystem.UnitTests.csproj" />
   </Folder>
   <Folder Name="/docs/">
     <File Path="GLOSSARY.md" />
