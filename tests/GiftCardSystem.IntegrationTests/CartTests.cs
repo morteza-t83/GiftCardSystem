@@ -304,8 +304,10 @@ public sealed class CartTests
         await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidQuantity");
     }
 
-    [Fact]
-    public async Task SetQuantity_ShouldUpdateQuantity_WhenQuantityIsValid()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task SetQuantity_ShouldUpdateQuantity_WhenQuantityIsValid(int quantity)
     {
         // Arrange
         using var app = new GiftCardApplication();
@@ -317,11 +319,11 @@ public sealed class CartTests
 
         // Act
         using var response = await buyer.PutAsJsonAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}",
-            new { quantity = 4 });
+            new { quantity });
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(item with { Quantity = 4 }, Assert.Single((await ReadCartAsync(buyer, cart.CartId)).Items));
+        Assert.Equal(item with { Quantity = quantity }, Assert.Single((await ReadCartAsync(buyer, cart.CartId)).Items));
     }
 
     [Fact]

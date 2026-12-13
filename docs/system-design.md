@@ -12,7 +12,7 @@ Cards are digital cards belonging to our own store. The system generates their c
 
 Card-credit spending, guest checkout, refunds and cancellation after successful payment, card renewal or reactivation, an administration panel or administrator role, and a frontend are outside scope. Scheduled background processing, queues, and a general-purpose idempotency framework are not part of the design. Identity scope is registration, login, and setting an optional notification email; password recovery and email-verification features have not been added.
 
-The original [assignment](assignment.md) remains unchanged. Payment and email are simulated: the final report must disclose the lack of a real gateway connection and real email delivery. This choice does not establish that the instructor accepts simulation as sufficient for the assignment's online-payment requirement.
+The original [assignment](assignment.md) remains unchanged. Payment uses a simulator. Development readiness email is delivered over SMTP to local Mailpit for capture. This choice does not establish that the instructor accepts simulation as sufficient for the assignment's online-payment requirement.
 
 ## Bounded contexts and aggregate boundaries
 
@@ -82,7 +82,8 @@ The 50% cap is a maximum, not a requirement to discount exactly half. Spending i
 - While an attempt has no definitively recorded local outcome, adding, removing, or changing the originating cart's items is prohibited. A new attempt or replacement order for that cart is also prohibited.
 - Other carts remain independent and may be checked out using points not reserved elsewhere.
 - Definitive failure, successfully recorded with reservation release, permits editing again.
-- Only the first successful local application of payment removes purchased items from the originating cart. Reconciliation replay must not remove items added to a later purchase in that cart.
+- The first successful local application of payment deletes the originating Cart and cascades to its items. Order and Payment Attempt history survive. The Order retains its original Cart ID as historical data. Reconciliation replay can lock the Order and check the recorded Payment Attempt after the Cart is gone.
+- The migration removes the Order-to-Cart foreign key and keeps existing Cart rows. A Cart used under the previous behavior may already contain another purchase's selections.
 - After payment succeeds, the order cannot be cancelled or refunded. If issuance fails, the same paid order remains eligible for issuance retry.
 
 ## States and transitions
@@ -129,7 +130,7 @@ Keep assigned values stable. The status migrations convert existing rows from en
 - Issue and expiration timestamps are stored in UTC. Expiration is one Gregorian calendar year after issuance. Status is computed from the current time: Active before expiration, Expired when current time is greater than or equal to expiration.
 - Time is controllable in tests. No scheduled process updates a stored Active/Expired flag.
 - Delivery means the issued cards can be viewed through the owner's order API. Receipt confirmation is a separate explicit authenticated action for the whole order. Reading cards or opening a notification link does not confirm receipt.
-- If an optional email is configured, issuance produces a simulated readiness notification and order link in development output. The code is not included. Notification failure is not retried automatically or manually and does not block viewing, confirmation, or points.
+- If an optional email is configured, issuance sends a readiness email with an absolute Order link to local Mailpit over SMTP in Development. The code is not included. Notification failure is not retried automatically or manually and does not block viewing, confirmation, or points.
 - Late receipt confirmation can award points even after card expiration, but cannot extend or reactivate the cards.
 
 ## Atomic transaction boundaries
@@ -138,7 +139,7 @@ Keep assigned values stable. The status migrations convert existing rows from en
 | --- | --- |
 | Registration | Identity user and zero-balance loyalty account |
 | Checkout | New/reused/replacement order, new payment attempt, required reservation |
-| Record successful payment | Attempt outcome, reservation consumption, order state, removal of purchased cart items |
+| Record successful payment | Attempt outcome, reservation consumption, order state, deletion of the originating Cart and its items |
 | Record failed payment | Attempt outcome and reservation release; cart editing becomes permitted |
 | Issue cards | Issuance collection, every card, order awaiting receipt confirmation |
 | Confirm receipt | Collection confirmation, point award, order completion |
@@ -217,7 +218,7 @@ The [testing strategy](testing.md) is finalized. No implementation or test execu
 | States and transitions for ordering, payment, issuance, loyalty | State table and use-case rules |
 | Rules reflected in behavior | Pricing, discount cap, reservation, award timing, atomic issuance, expiration, receipt confirmation |
 | Meaningful rule and error tests | Domain unit tests and use-case failure paths |
-| Replaceable infrastructure | Payment and notification interfaces with simulators |
+| Replaceable infrastructure | Payment simulator and local Mailpit SMTP adapter behind replaceable interfaces |
 | Atomicity and recovery | PostgreSQL integration tests for commit, rollback after partial saves, concurrent connections, and restart |
 | Ownership and code security | Authentication, foreign-resource 404, and no card codes in URLs, notifications, or logs |
 
