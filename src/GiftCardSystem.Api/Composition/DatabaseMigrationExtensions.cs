@@ -1,5 +1,6 @@
 using GiftCardSystem.Identity.Infrastructure.Persistence;
 using GiftCardSystem.Loyalty.Infrastructure.Persistence;
+using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 
 namespace GiftCardSystem.Api.Composition;
 
@@ -11,5 +12,6 @@ internal static class DatabaseMigrationExtensions
         var cancellationToken = app.Lifetime.ApplicationStopping;
         await scope.ServiceProvider.GetRequiredService<IdentityDatabase>().MigrateAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredService<LoyaltyDatabase>().MigrateAsync(cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<PurchasingDatabase>().MigrateAsync(cancellationToken);
     }
 }

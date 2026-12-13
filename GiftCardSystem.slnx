@@ -5,6 +5,7 @@
     <Project Path="src/Modules/Catalog/Catalog.csproj" />
     <Project Path="src/Modules/Identity/Identity.csproj" />
     <Project Path="src/Modules/Loyalty/Loyalty.csproj" />
+    <Project Path="src/Modules/Purchasing/Purchasing.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="tests/GiftCardSystem.IntegrationTests/GiftCardSystem.IntegrationTests.csproj" />
