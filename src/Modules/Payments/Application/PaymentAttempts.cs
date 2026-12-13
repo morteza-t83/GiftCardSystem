@@ -14,16 +14,24 @@ internal sealed class PaymentAttempts(PaymentsDbContext database) : IPaymentAtte
             throw new InvalidOperationException("Creating a payment attempt requires the Checkout transaction.");
         }
 
-        var attempt = new OrderPayment(order).InitialAttempt;
-        var payment = new OrderPaymentRow { OrderId = attempt.OrderId };
-        payment.Attempts.Add(new PaymentAttemptRow
+        var payment = await LockOrderPaymentAsync(order.OrderId, cancellationToken);
+        PaymentStatus[] outcomes = payment is null
+            ? []
+            : await database.Attempts.Where(row => row.OrderId == order.OrderId)
+                .Select(row => row.Status).Distinct().ToArrayAsync(cancellationToken);
+        var attempt = new OrderPayment(order, outcomes).StartAttempt();
+        if (payment is null)
+        {
+            database.OrderPayments.Add(new OrderPaymentRow { OrderId = order.OrderId });
+        }
+
+        database.Attempts.Add(new PaymentAttemptRow
         {
             PaymentAttemptId = attempt.PaymentAttemptId,
             OrderId = attempt.OrderId,
             Amount = attempt.Amount,
             Status = attempt.Status
         });
-        database.OrderPayments.Add(payment);
         await database.SaveChangesAsync(cancellationToken);
         return attempt;
     }
@@ -44,11 +52,9 @@ internal sealed class PaymentAttempts(PaymentsDbContext database) : IPaymentAtte
             throw new InvalidOperationException("Applying a payment outcome requires a transaction.");
         }
 
-        var locked = await database.OrderPayments.FromSql($"""
-            SELECT * FROM payments."OrderPayments" WHERE "OrderId" = {attempt.OrderId} FOR UPDATE
-            """).AsNoTracking().ToListAsync(cancellationToken);
+        var payment = await LockOrderPaymentAsync(attempt.OrderId, cancellationToken);
         var persisted = await FindAsync(attempt.PaymentAttemptId, cancellationToken);
-        if (locked.Count != 1 || persisted is null || persisted.OrderId != attempt.OrderId || persisted.Amount != attempt.Amount)
+        if (payment is null || persisted is null || persisted.OrderId != attempt.OrderId || persisted.Amount != attempt.Amount)
         {
             throw new InvalidOperationException("The payment attempt changed before its outcome could be applied.");
         }
@@ -62,6 +68,14 @@ internal sealed class PaymentAttempts(PaymentsDbContext database) : IPaymentAtte
         await database.Attempts.Where(row => row.PaymentAttemptId == persisted.PaymentAttemptId)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
         return (persisted with { Status = status }, true);
+    }
+
+    private async Task<OrderPaymentRow?> LockOrderPaymentAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var matches = await database.OrderPayments.FromSql($"""
+            SELECT * FROM payments."OrderPayments" WHERE "OrderId" = {orderId} FOR UPDATE
+            """).AsNoTracking().ToListAsync(cancellationToken);
+        return matches.SingleOrDefault();
     }
 
     private static IQueryable<PaymentAttemptInfo> ToInfo(IQueryable<PaymentAttemptRow> attempts) =>

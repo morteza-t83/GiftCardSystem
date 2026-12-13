@@ -2,14 +2,17 @@ using GiftCardSystem.Payments.Contracts;
 
 namespace GiftCardSystem.Payments.Domain;
 
-internal sealed class OrderPayment
+internal sealed class OrderPayment(PayableOrder order, IReadOnlyCollection<PaymentStatus> attemptStatuses)
 {
-    public PaymentAttemptInfo InitialAttempt { get; }
-
-    public OrderPayment(PayableOrder order)
+    public PaymentAttemptInfo StartAttempt()
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(order.PayableAmount);
-        InitialAttempt = new(Guid.NewGuid(), order.OrderId, order.PayableAmount, PaymentStatus.Pending);
+        if (attemptStatuses.Any(status => status != PaymentStatus.Failed))
+        {
+            throw new InvalidOperationException("The order has a pending or successful payment attempt.");
+        }
+
+        return new(Guid.NewGuid(), order.OrderId, order.PayableAmount, PaymentStatus.Pending);
     }
 
     public static PaymentStatus ApplyOutcome(PaymentStatus current, PaymentStatus outcome)

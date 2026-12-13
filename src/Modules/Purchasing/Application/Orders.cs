@@ -27,7 +27,27 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
             return new(error);
         }
 
+        var previousOrder = await LockAwaitingPaymentOrderAsync(cart, cancellationToken);
+
+        // Outcome reconciliation clears this restriction under the same cart lock.
+        await database.Carts.Where(row => row.CartId == cart.CartId)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, true), cancellationToken);
+
+        const int points = 0;
         var price = pricing.Quote!;
+        if (previousOrder is not null)
+        {
+            var previous = ToInfo(previousOrder);
+            if (Order.HasSameTerms(previous, items, points, price.Discount))
+            {
+                return new(Order: previous);
+            }
+
+            await database.Orders.Where(row => row.OrderId == previousOrder.OrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, OrderStatus.Cancelled),
+                    cancellationToken);
+        }
+
         var order = new OrderRow
         {
             OrderId = Guid.NewGuid(),
@@ -36,15 +56,11 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
             Status = OrderStatus.AwaitingPayment,
             CardTotal = price.CardTotal,
             Fee = price.Fee,
-            Points = 0,
+            Points = points,
             Discount = price.Discount,
             PayableAmount = price.PayableAmount,
             Items = items.Select(item => new OrderItemRow { Amount = item.Amount, Quantity = item.Quantity }).ToList()
         };
-
-        // The cart lock protects initial creation of both the Order and OrderPayment.
-        await database.Carts.Where(row => row.CartId == cart.CartId)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, true), cancellationToken);
         database.Orders.Add(order);
         await database.SaveChangesAsync(cancellationToken);
         return new(Order: ToInfo(order));
@@ -108,6 +124,20 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         // Checkout snapshots every cart item and blocks edits until this outcome commits.
         await database.CartItems.Where(row => row.CartId == order.CartId).ExecuteDeleteAsync(cancellationToken);
         return status;
+    }
+
+    private async Task<OrderRow?> LockAwaitingPaymentOrderAsync(CartRow cart, CancellationToken cancellationToken)
+    {
+        var awaitingPayment = (int)OrderStatus.AwaitingPayment;
+        var matches = await database.Orders.FromSql($"""
+            SELECT * FROM purchasing."Orders"
+            WHERE "CartId" = {cart.CartId} AND "UserId" = {cart.UserId} AND "Status" = {awaitingPayment}
+            FOR UPDATE
+            """).AsNoTracking().ToListAsync(cancellationToken);
+        var order = matches.SingleOrDefault();
+        return order is null
+            ? null
+            : await ReadOwnedOrders(cart.UserId).SingleAsync(row => row.OrderId == order.OrderId, cancellationToken);
     }
 
     private IQueryable<OrderRow> ReadOwnedOrders(Guid userId) =>
