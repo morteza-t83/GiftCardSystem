@@ -50,8 +50,13 @@ internal static class CartEndpoints
     private static async Task<IResult> QuoteAsync(Guid cartId, QuoteCartRequest request,
         ClaimsPrincipal actor, QuoteCart quoteCart, CancellationToken cancellationToken)
     {
-        var result = await quoteCart.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
-        return result.Error is { } error ? error.ToHttpResult() : Results.Ok(result.Quote);
+        var (pricing, insufficientPoints) = await quoteCart.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
+        return (pricing.Error, insufficientPoints) switch
+        {
+            ({ } error, _) => error.ToHttpResult(),
+            (_, true) => ApiErrors.Result(400, "InsufficientPoints", "Not enough available points."),
+            _ => Results.Ok(pricing.Quote)
+        };
     }
 
     private static async Task<IResult> SetItemQuantityAsync(Guid cartId, Guid itemId,

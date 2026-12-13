@@ -26,6 +26,8 @@ References: [system design](system-design.md), [use cases](use-cases.md), [modul
 
 Cap-boundary example: a 10,000-toman card costs 10,500 including fee. The cap is 5,250; with whole points worth 100 toman, 52 points are valid and 53 are invalid. This follows the approved rules and is not another cap or conversion rate.
 
+Quote API coverage verifies that the buyer can request exactly the available point count and that a request within the discount cap returns `InsufficientPoints` when the balance is too low or points are already reserved.
+
 ## Atomicity and rollback
 
 For every operation below, verify both successful commit and a failure after some changes have been saved but before final commit. Read results through fresh DbContexts so tracked state cannot be mistaken for committed data.

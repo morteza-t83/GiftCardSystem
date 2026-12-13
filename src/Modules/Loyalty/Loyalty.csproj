@@ -3,6 +3,7 @@
     <RootNamespace>GiftCardSystem.Loyalty</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="GiftCardSystem.IntegrationTests" />
     <InternalsVisibleTo Include="GiftCardSystem.UnitTests" />
   </ItemGroup>
   <ItemGroup>

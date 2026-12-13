@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using GiftCardSystem.Identity.Contracts;
+using GiftCardSystem.Loyalty.Infrastructure.Persistence;
 using GiftCardSystem.Purchasing.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GiftCardSystem.IntegrationTests;
@@ -36,7 +39,8 @@ public sealed class CartTests
         // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
-        await AuthorizeNewBuyerAsync(client);
+        var buyerId = await AuthorizeNewBuyerAsync(client);
+        await SeedLoyaltyBalanceAsync(app, buyerId, balance: 60, reservedPoints: 8);
         var cart = await CreateCartAsync(client);
         await SeedCartAsync(app, cart.CartId, new CartItemBody(Guid.NewGuid(), 10_000, 1));
 
@@ -46,6 +50,27 @@ public sealed class CartTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(new QuoteBody(10_000, 500, 5_200, 5_300), await response.Content.ReadFromJsonAsync<QuoteBody>());
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(52, 1)]
+    public async Task Quote_ShouldReturnInsufficientPoints_WhenRequestedPointsExceedAvailablePoints(
+        int balance, int reservedPoints)
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        var buyerId = await AuthorizeNewBuyerAsync(client);
+        await SeedLoyaltyBalanceAsync(app, buyerId, balance, reservedPoints);
+        var cart = await CreateCartAsync(client);
+        await SeedCartAsync(app, cart.CartId, new CartItemBody(Guid.NewGuid(), 10_000, 1));
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/quote", new { points = 52 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InsufficientPoints");
     }
 
     [Theory]
@@ -499,15 +524,26 @@ public sealed class CartTests
         await database.SaveChangesAsync();
     }
 
-    private static async Task AuthorizeNewBuyerAsync(HttpClient client)
+    private static async Task SeedLoyaltyBalanceAsync(GiftCardApplication app, Guid userId, int balance, int reservedPoints)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<LoyaltyDbContext>();
+        await database.Accounts.Where(account => account.UserId == userId).ExecuteUpdateAsync(update => update
+            .SetProperty(account => account.Balance, balance)
+            .SetProperty(account => account.ReservedPoints, reservedPoints));
+    }
+
+    private static async Task<Guid> AuthorizeNewBuyerAsync(HttpClient client)
     {
         var credentials = new { username = $"buyer-{Guid.NewGuid():N}", password = "Example!Password123" };
         using var registered = await client.PostAsJsonAsync("/api/auth/register", credentials);
         Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        var user = (await registered.Content.ReadFromJsonAsync<UserInfo>())!;
         using var login = await client.PostAsJsonAsync("/api/auth/login", credentials);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var token = (await login.Content.ReadFromJsonAsync<TokenBody>())!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
+        return user.UserId;
     }
 
     private sealed record CartBody(Guid CartId, bool CanEdit, CartItemBody[] Items);

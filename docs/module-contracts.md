@@ -11,6 +11,11 @@ References: [system design](system-design.md), [context map](context-map.md), [d
 - Enforce authentication and resource ownership. The transaction coordinator is only a transaction-management tool.
 - Payment-simulator and notification calls occur outside cross-module database transactions.
 
+## Cart Quote
+
+- Purchasing checks cart ownership and applies the discount cap. The workflow then asks Loyalty whether the buyer has enough available points for the requested discount.
+- A quote creates no Order or Point Reservation. Checkout rechecks availability when reserving points.
+
 ## Checkout
 
 - One API operation accepts the originating cart and user-selected point count. Actor identity comes from a validated token.
@@ -104,6 +109,7 @@ Catalog reads configuration. It has no administration panel, aggregate, or DbCon
 | --- | --- | --- |
 | Create account | Registered user's identifier | Zero-balance account within the registration transaction |
 | Read account | Valid user identity | Balance, reserved points, available points |
+| Check available points | Valid user identity and nonnegative point count | Whether the requested count is at most the available points, without reserving any |
 | Convert points to discount | Nonnegative integer point count | Corresponding amount at 100 toman per point; no reservation |
 | Reserve | User, PaymentAttemptId, point count | Lock account, verify sufficient availability, create the reservation for that attempt |
 | Consume/release | That attempt's reservation and definitive outcome | One terminal transition; repeating it does not change balance again |

@@ -9,6 +9,13 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
 {
     public long ConvertPointsToDiscount(int points) => LoyaltyPoint.ToDiscount(points);
 
+    public async Task<bool> HasAvailablePointsAsync(Guid userId, int points, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(points);
+        var account = await FindAsync(userId, cancellationToken);
+        return points <= (account?.AvailablePoints ?? 0);
+    }
+
     public async Task CreateAsync(Guid userId, CancellationToken cancellationToken)
     {
         var account = new LoyaltyAccount(userId);
