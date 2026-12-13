@@ -1,0 +1,54 @@
+using System.Net;
+using System.Text.Json;
+
+namespace GiftCardSystem.IntegrationTests;
+
+[Collection("PostgreSQL")]
+public sealed class OpenApiTests
+{
+    [Fact]
+    public async Task Development_exposes_documented_account_operations_and_bearer_authentication()
+    {
+        using var app = new GiftCardApplication(environment: "Development");
+        using var client = app.CreateClient();
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        var root = document.RootElement;
+        var components = root.GetProperty("components");
+        var bearer = components.GetProperty("securitySchemes").GetProperty("Bearer");
+        Assert.Equal("http", bearer.GetProperty("type").GetString());
+        Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
+
+        var paths = root.GetProperty("paths");
+        var login = paths.GetProperty("/api/auth/login").GetProperty("post");
+        Assert.False(login.TryGetProperty("security", out _));
+        Assert.Equal("#/components/schemas/LoginRequest", SchemaReference(login.GetProperty("requestBody")));
+        var loginResponses = login.GetProperty("responses");
+        Assert.Equal("#/components/schemas/LoginResponse", SchemaReference(loginResponses.GetProperty("200")));
+        Assert.Equal("#/components/schemas/ApiError", SchemaReference(loginResponses.GetProperty("401")));
+
+        var email = paths.GetProperty("/api/me/email").GetProperty("put");
+        Assert.True(email.GetProperty("security")[0].TryGetProperty("Bearer", out _));
+        Assert.Equal("#/components/schemas/EmailRequest", SchemaReference(email.GetProperty("requestBody")));
+        Assert.True(email.GetProperty("responses").TryGetProperty("204", out _));
+
+        var ui = await client.GetStringAsync("/swagger/index.html");
+        Assert.Contains("Swagger UI", ui);
+    }
+
+    [Fact]
+    public async Task OpenApi_and_Swagger_UI_are_unavailable_outside_development()
+    {
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+
+        using var document = await client.GetAsync("/openapi/v1.json");
+        using var ui = await client.GetAsync("/swagger/index.html");
+
+        Assert.Equal(HttpStatusCode.NotFound, document.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, ui.StatusCode);
+    }
+
+    private static string? SchemaReference(JsonElement body) =>
+        body.GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString();
+}
