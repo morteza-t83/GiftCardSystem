@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace GiftCardSystem.IntegrationTests;
 
 [Collection("PostgreSQL")]
-public sealed class CheckoutTests
+public sealed partial class CheckoutTests
 {
     [Fact]
     public async Task Checkout_ShouldPersistFixedPurchase_WhenCartIsValid()

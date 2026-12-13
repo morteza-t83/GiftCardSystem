@@ -16,8 +16,8 @@ internal static class CartEndpointMappings
             attempt.Status, attempt.Amount, recoveryPath);
     }
 
-    public static StartOrderCommand ToCheckoutCommand(this ClaimsPrincipal actor, Guid cartId) =>
-        new(actor.GetUserId(), cartId);
+    public static CheckoutCommand ToCommand(this CheckoutRequest request, ClaimsPrincipal actor, Guid cartId) =>
+        new(actor.GetUserId(), cartId, request.Points);
 
     public static QuoteCartCommand ToCommand(this QuoteCartRequest request, ClaimsPrincipal actor, Guid cartId) =>
         new(actor.GetUserId(), cartId, request.Points);

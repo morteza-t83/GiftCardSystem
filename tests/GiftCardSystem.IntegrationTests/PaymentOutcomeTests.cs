@@ -535,7 +535,7 @@ public sealed partial class PaymentOutcomeTests
         return new GiftCardApplication(services =>
         {
             var original = services.Single(service => service.ServiceType == typeof(IPaymentAttempts));
-            services.Replace(ServiceDescriptor.Scoped<IPaymentAttempts>(provider => new FailPaymentOutcomeCommit(
+            services.Replace(ServiceDescriptor.Scoped<IPaymentAttempts>(provider => new FailPurchaseCommit(
                 (IPaymentAttempts)ActivatorUtilities.CreateInstance(provider, original.ImplementationType!),
                 provider.GetRequiredService<PurchasingDbContext>(),
                 () => Interlocked.Exchange(ref failNextCommit, 0) == 1)));
