@@ -31,6 +31,8 @@ If authoritative documents conflict, ask for clarification rather than silently 
 
 ## Git Workflow
 
+- Verify the current branch with `git branch --show-current` before making changes and before committing. Switch to the appropriate issue branch if necessary.
+- Do not commit directly to the repository's default branch or push directly to it. Submit changes through a pull request.
 - Name branches `<type>/<ticket-id>-<short-description>`. Use a short, lowercase, hyphen-separated description.
 - Choose a type that matches the work, such as `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `ci`, `build`, or `perf`.
 - Follow `feat/1-registration` as an example. Do not use the `codex/` prefix.
