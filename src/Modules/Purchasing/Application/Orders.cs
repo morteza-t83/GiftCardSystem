@@ -126,6 +126,39 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         return status;
     }
 
+    public async Task<OrderInfo?> LockForIssuanceAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
+    {
+        if (database.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Locking an order for issuance requires a transaction.");
+        }
+
+        var matches = await database.Orders.FromSql($"""
+            SELECT * FROM purchasing."Orders"
+            WHERE "OrderId" = {orderId} AND "UserId" = {userId}
+            FOR UPDATE
+            """).AsNoTracking().ToListAsync(cancellationToken);
+        return matches.Count == 0 ? null : await FindAsync(userId, orderId, cancellationToken);
+    }
+
+    public async Task<OrderStatus> RecordIssuanceAsync(OrderInfo order, CancellationToken cancellationToken)
+    {
+        if (database.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Recording issuance requires a transaction.");
+        }
+
+        var status = Order.RecordIssuance(order.Status);
+        var updated = await database.Orders.Where(row => row.OrderId == order.OrderId && row.Status == order.Status)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
+        if (updated != 1)
+        {
+            throw new InvalidOperationException("The locked order no longer has the expected state.");
+        }
+
+        return status;
+    }
+
     private async Task<OrderRow?> LockAwaitingPaymentOrderAsync(CartRow cart, CancellationToken cancellationToken)
     {
         var awaitingPayment = (int)OrderStatus.AwaitingPayment;

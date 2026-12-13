@@ -1,3 +1,4 @@
+using GiftCardSystem.GiftCards.Infrastructure.Persistence;
 using GiftCardSystem.Identity.Infrastructure.Persistence;
 using GiftCardSystem.Loyalty.Infrastructure.Persistence;
 using GiftCardSystem.Purchasing.Infrastructure.Persistence;
@@ -15,5 +16,6 @@ internal static class DatabaseMigrationExtensions
         await scope.ServiceProvider.GetRequiredService<LoyaltyDatabase>().MigrateAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredService<PurchasingDatabase>().MigrateAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredService<PaymentsDatabase>().MigrateAsync(cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<GiftCardsDatabase>().MigrateAsync(cancellationToken);
     }
 }

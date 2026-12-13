@@ -10,6 +10,8 @@ using GiftCardSystem.Api.Infrastructure.Authentication;
 using GiftCardSystem.Api.Infrastructure.Notifications;
 using GiftCardSystem.Api.Infrastructure.Transactions;
 using GiftCardSystem.Catalog.Infrastructure;
+using GiftCardSystem.GiftCards.Contracts;
+using GiftCardSystem.GiftCards.Infrastructure;
 using GiftCardSystem.Identity.Infrastructure;
 using GiftCardSystem.Loyalty.Infrastructure;
 using GiftCardSystem.Payments.Contracts;
@@ -25,15 +27,26 @@ internal static class GiftCardServiceRegistration
 {
     public static void AddGiftCardSystem(this IServiceCollection services)
     {
-        services.AddSingleton(provider => NpgsqlDataSource.Create(
-            provider.GetRequiredService<IConfiguration>().GetConnectionString("GiftCards")
-            ?? throw new InvalidOperationException("Set the GiftCards connection string.")));
+        services.AddSingleton(provider =>
+        {
+            var connectionString = provider.GetRequiredService<IConfiguration>().GetConnectionString("GiftCards")
+                ?? throw new InvalidOperationException("Set the GiftCards connection string.");
+            var settings = new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                IncludeErrorDetail = false,
+                LogParameters = false
+            };
+            return NpgsqlDataSource.Create(settings.ConnectionString);
+        });
         services.AddScoped<DbConnection>(provider => provider.GetRequiredService<NpgsqlDataSource>().CreateConnection());
         services.AddIdentityModule();
         services.AddLoyaltyModule();
         services.AddCatalogModule();
         services.AddPurchasingModule();
         services.AddPaymentsModule();
+        services.AddGiftCardsModule();
+        services.AddScoped<IssuanceTransaction>();
+        services.AddScoped<IssueOrderGiftCards>();
 
         services.AddScoped<PurchaseTransaction>();
         services.AddScoped<StartCheckout>();
@@ -63,6 +76,7 @@ internal static class GiftCardServiceRegistration
         {
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<OrderStatus>(allowIntegerValues: false));
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<PaymentStatus>(allowIntegerValues: false));
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<GiftCardStatus>(allowIntegerValues: false));
         });
         services.AddApiDocumentation();
     }

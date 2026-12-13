@@ -1,9 +1,10 @@
+using GiftCardSystem.GiftCards.Contracts;
 using GiftCardSystem.Payments.Contracts;
 using GiftCardSystem.Purchasing.Contracts;
 
 namespace GiftCardSystem.Api.Application.Orders;
 
-internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts)
+internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts, IGiftCardIssuances issuances)
 {
     public async Task<IReadOnlyList<TrackedOrder>> ListAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -16,7 +17,15 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts)
     public async Task<TrackedOrder?> FindAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
     {
         var order = await orders.FindAsync(userId, orderId, cancellationToken);
-        return order is null ? null : new(order, await attempts.ListAsync([orderId], cancellationToken));
+        if (order is null)
+        {
+            return null;
+        }
+
+        var issuance = order.Status is OrderStatus.AwaitingReceiptConfirmation or OrderStatus.Completed
+            ? await issuances.FindAsync(orderId, cancellationToken)
+            : null;
+        return new(order, await attempts.ListAsync([orderId], cancellationToken), issuance);
     }
 
     public async Task<PaymentAttemptInfo?> FindAttemptAsync(Guid userId, Guid attemptId, CancellationToken cancellationToken) =>
