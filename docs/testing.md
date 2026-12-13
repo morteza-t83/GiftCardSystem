@@ -54,6 +54,7 @@ For every operation below, verify both successful commit and a failure after som
 ## Recovery and restart
 
 - Persist a local attempt, then interrupt the flow before the simulator-start response is received. Recover with the same identifier and amount, without another attempt or payment.
+- Verify that Orders and Payment Attempts persist integer enum values while returning the enum names in HTTP responses.
 - Persist a definitive simulator outcome, then fail local outcome application. The simulator state survives; reconciliation applies local effects once.
 - Restart the application host against the same database. Recover simulator state and repeatable start from durable records rather than the previous service's memory.
 - Fail issuance after payment commit. The order remains Paid, and issuance retry creates the cards without another payment.

@@ -55,6 +55,33 @@ public sealed class OpenApiTests
         Assert.Equal(HttpStatusCode.NotFound, ui.StatusCode);
     }
 
+    [Fact]
+    public async Task ReadOpenApi_ShouldDocumentStringStatuses_WhenCheckoutUsesEnums()
+    {
+        // Arrange
+        using var app = new GiftCardApplication(environment: "Development");
+        using var client = app.CreateClient();
+
+        // Act
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+
+        // Assert
+        var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
+        var checkout = schemas.GetProperty("CheckoutResponse").GetProperty("properties");
+        AssertStringEnum(schemas, checkout.GetProperty("orderStatus"), "AwaitingPayment");
+        AssertStringEnum(schemas, checkout.GetProperty("paymentStatus"), "Pending", "Succeeded", "Failed");
+    }
+
+    private static void AssertStringEnum(JsonElement schemas, JsonElement property, params string[] names)
+    {
+        if (property.TryGetProperty("$ref", out var reference))
+        {
+            property = schemas.GetProperty(reference.GetString()!.Split('/')[^1]);
+        }
+
+        Assert.Equal(names, property.GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+    }
+
     private static string? SchemaReference(JsonElement body) =>
         body.GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString();
 }

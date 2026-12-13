@@ -1,0 +1,8 @@
+namespace GiftCardSystem.Purchasing.Contracts;
+
+public interface IOrders
+{
+    Task<StartOrderResult> StartAsync(StartOrderCommand command, CancellationToken cancellationToken);
+    Task<OrderInfo?> FindAsync(Guid userId, Guid orderId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OrderInfo>> ListAsync(Guid userId, CancellationToken cancellationToken);
+}

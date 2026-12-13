@@ -63,6 +63,60 @@ namespace GiftCardSystem.Purchasing.Infrastructure.Migrations
                     b.ToTable("Carts", "purchasing");
                 });
 
+            modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.OrderItemRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.HasKey("OrderId", "Amount");
+
+                    b.ToTable("OrderItems", "purchasing");
+                });
+
+            modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.OrderRow", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CardTotal")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("CartId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Discount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Fee")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PayableAmount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("CartId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Orders", "purchasing");
+                });
+
             modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.CartItemRow", b =>
                 {
                     b.HasOne("GiftCardSystem.Purchasing.Infrastructure.Persistence.CartRow", null)
@@ -72,7 +126,30 @@ namespace GiftCardSystem.Purchasing.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.OrderItemRow", b =>
+                {
+                    b.HasOne("GiftCardSystem.Purchasing.Infrastructure.Persistence.OrderRow", null)
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.OrderRow", b =>
+                {
+                    b.HasOne("GiftCardSystem.Purchasing.Infrastructure.Persistence.CartRow", null)
+                        .WithMany()
+                        .HasForeignKey("CartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.CartRow", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("GiftCardSystem.Purchasing.Infrastructure.Persistence.OrderRow", b =>
                 {
                     b.Navigation("Items");
                 });

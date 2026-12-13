@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using GiftCardSystem.Api.Application.Carts;
+using GiftCardSystem.Api.Application.Checkout;
 using GiftCardSystem.Api.Endpoints.Common;
 using GiftCardSystem.Purchasing.Contracts;
 
@@ -7,6 +8,17 @@ namespace GiftCardSystem.Api.Endpoints.Carts;
 
 internal static class CartEndpointMappings
 {
+    public static CheckoutResponse ToResponse(this CheckoutResult result, string recoveryPath)
+    {
+        var order = result.Order!;
+        var attempt = result.Attempt!;
+        return new(order.OrderId, attempt.PaymentAttemptId, order.Status,
+            attempt.Status, attempt.Amount, recoveryPath);
+    }
+
+    public static StartOrderCommand ToCheckoutCommand(this ClaimsPrincipal actor, Guid cartId) =>
+        new(actor.GetUserId(), cartId);
+
     public static QuoteCartCommand ToCommand(this QuoteCartRequest request, ClaimsPrincipal actor, Guid cartId) =>
         new(actor.GetUserId(), cartId, request.Points);
 
@@ -22,6 +34,7 @@ internal static class CartEndpointMappings
 
     public static IResult ToHttpResult(this CartError error) => error switch
     {
+        CartError.CartEmpty => ApiErrors.Result(409, nameof(CartError.CartEmpty), "The cart must contain items before Checkout."),
         CartError.CartNotFound => ApiErrors.Result(404, nameof(CartError.CartNotFound), "The cart was not found."),
         CartError.CartItemNotFound => ApiErrors.Result(404, nameof(CartError.CartItemNotFound), "The cart item was not found."),
         CartError.CartPaymentInProgress => ApiErrors.Result(409, nameof(CartError.CartPaymentInProgress), "The cart cannot be edited during payment."),
