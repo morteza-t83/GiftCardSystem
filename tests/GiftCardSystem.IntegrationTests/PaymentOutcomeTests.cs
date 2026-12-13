@@ -6,6 +6,7 @@ using GiftCardSystem.Payments.Contracts;
 using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 
 namespace GiftCardSystem.IntegrationTests;
 
@@ -74,9 +75,7 @@ public sealed class PaymentOutcomeTests
         // Assert
         await HttpAssertions.ErrorAsync(response, HttpStatusCode.InternalServerError, "UnexpectedError");
         await AssertLocalStateAsync(buyer, cartId, orderId, attemptId, "Pending", "AwaitingPayment", 1);
-        var simulator = app.Services.GetRequiredService<IPaymentSimulator>();
-        var payment = await simulator.StartAsync(new(attemptId, 21_000), default);
-        Assert.Equal(outcome, payment.Status.ToString());
+        await AssertStoredSimulatorOutcomeAsync(app, attemptId, outcome);
     }
 
     [Theory]
@@ -248,9 +247,7 @@ public sealed class PaymentOutcomeTests
             await HttpAssertions.ErrorAsync(response, expectedStatus, errorCode);
         }
 
-        var simulator = app.Services.GetRequiredService<IPaymentSimulator>();
-        var payment = await simulator.StartAsync(new(attemptId, 21_000), default);
-        Assert.Equal(first, payment.Status.ToString());
+        await AssertStoredSimulatorOutcomeAsync(app, attemptId, first);
     }
 
     [Theory]
@@ -297,6 +294,17 @@ public sealed class PaymentOutcomeTests
 
     private static Task<HttpResponseMessage> ReconcileAsync(HttpClient client, Guid attemptId) =>
         client.PostAsync($"/api/payment-attempts/{attemptId}/reconcile", null);
+
+    private static async Task AssertStoredSimulatorOutcomeAsync(GiftCardApplication app, Guid attemptId, string outcome)
+    {
+        var dataSource = app.Services.GetRequiredService<NpgsqlDataSource>();
+        await using var command = dataSource.CreateCommand("""
+            SELECT "Status" FROM payments."SimulatedPayments" WHERE "PaymentAttemptId" = $1
+            """);
+        command.Parameters.Add(new() { Value = attemptId });
+        var status = Assert.IsType<int>(await command.ExecuteScalarAsync());
+        Assert.Equal(outcome, ((PaymentStatus)status).ToString());
+    }
 
     private static GiftCardApplication CreateAppWithSimulatorResponse(
         Func<SimulatedPayment, CancellationToken, Task<SimulatedPayment>> modify) =>
