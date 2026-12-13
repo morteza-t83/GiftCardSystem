@@ -2,7 +2,7 @@ using GiftCardSystem.Catalog.Contracts;
 
 namespace GiftCardSystem.Catalog.Domain;
 
-internal static class GiftCardAmountRules
+public static class GiftCardAmountRules
 {
     public static bool Accepts(GiftCardCatalogInfo catalog, int amount) =>
         amount >= catalog.Minimum &&

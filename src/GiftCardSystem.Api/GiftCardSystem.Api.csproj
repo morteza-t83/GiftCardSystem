@@ -3,6 +3,7 @@
     <ProjectReference Include="../Modules/Catalog/Catalog.csproj" />
     <ProjectReference Include="../Modules/Identity/Identity.csproj" />
     <ProjectReference Include="../Modules/Loyalty/Loyalty.csproj" />
+    <ProjectReference Include="../Modules/Purchasing/Purchasing.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />

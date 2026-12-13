@@ -1,0 +1,29 @@
+using System.Security.Claims;
+using GiftCardSystem.Api.Endpoints.Common;
+using GiftCardSystem.Purchasing.Contracts;
+
+namespace GiftCardSystem.Api.Endpoints.Carts;
+
+internal static class CartEndpointMappings
+{
+    public static AddCartItemCommand ToCommand(this AddCartItemRequest request, ClaimsPrincipal actor, Guid cartId) =>
+        new(actor.GetUserId(), cartId, request.Amount, request.Quantity);
+
+    public static SetCartItemQuantityCommand ToCommand(
+        this SetCartItemQuantityRequest request, ClaimsPrincipal actor, Guid cartId, Guid itemId) =>
+        new(actor.GetUserId(), cartId, itemId, request.Quantity);
+
+    public static RemoveCartItemCommand ToRemoveItemCommand(this ClaimsPrincipal actor, Guid cartId, Guid itemId) =>
+        new(actor.GetUserId(), cartId, itemId);
+
+    public static IResult ToHttpResult(this CartError error) => error switch
+    {
+        CartError.CartNotFound => ApiErrors.Result(404, nameof(CartError.CartNotFound), "The cart was not found."),
+        CartError.CartItemNotFound => ApiErrors.Result(404, nameof(CartError.CartItemNotFound), "The cart item was not found."),
+        CartError.CartPaymentInProgress => ApiErrors.Result(409, nameof(CartError.CartPaymentInProgress), "The cart cannot be edited during payment."),
+        CartError.InvalidGiftCardAmount => ApiErrors.Result(400, nameof(CartError.InvalidGiftCardAmount), "The Gift Card Amount is invalid."),
+        CartError.InvalidQuantity => ApiErrors.Result(400, nameof(CartError.InvalidQuantity), "Quantity must be a positive whole number."),
+        CartError.CartQuantityLimitExceeded => ApiErrors.Result(400, nameof(CartError.CartQuantityLimitExceeded), "The total quantity exceeds the cart limit."),
+        _ => throw new ArgumentOutOfRangeException(nameof(error))
+    };
+}

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using GiftCardSystem.Api.Application.Carts;
 using GiftCardSystem.Api.Application.Notifications;
 using GiftCardSystem.Api.Application.Registration;
 using GiftCardSystem.Api.Infrastructure.Authentication;
@@ -7,6 +8,7 @@ using GiftCardSystem.Api.Infrastructure.Transactions;
 using GiftCardSystem.Catalog.Infrastructure;
 using GiftCardSystem.Identity.Infrastructure;
 using GiftCardSystem.Loyalty.Infrastructure;
+using GiftCardSystem.Purchasing.Infrastructure;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Npgsql;
 
@@ -22,9 +24,11 @@ internal static class GiftCardServiceRegistration
         services.AddIdentityModule();
         services.AddLoyaltyModule();
         services.AddCatalogModule();
+        services.AddPurchasingModule();
 
         services.AddScoped<RegistrationTransaction>();
         services.AddScoped<RegisterUser>();
+        services.AddScoped<AddCartItem>();
         services.AddScoped<NotifyOrderReady>();
         services.AddSingleton<IOrderReadinessNotifier, DevelopmentOrderReadinessNotifier>();
 

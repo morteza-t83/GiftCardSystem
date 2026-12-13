@@ -1,0 +1,60 @@
+using System.Security.Claims;
+using GiftCardSystem.Api.Application.Carts;
+using GiftCardSystem.Api.Endpoints.Common;
+using GiftCardSystem.Purchasing.Contracts;
+
+namespace GiftCardSystem.Api.Endpoints.Carts;
+
+internal static class CartEndpoints
+{
+    public static void MapCartEndpoints(this WebApplication app)
+    {
+        var carts = app.MapGroup("/api/carts").RequireAuthorization().WithTags("Carts");
+        carts.MapPost("", CreateAsync).Produces<CartInfo>(201).ProducesErrors(401, 500);
+        carts.MapGet("", ListAsync).Produces<CartInfo[]>(200).ProducesErrors(401, 500);
+        carts.MapGet("/{cartId:guid}", ReadAsync).WithName("ReadCart")
+            .Produces<CartInfo>(200).ProducesErrors(401, 404, 500);
+        carts.MapPost("/{cartId:guid}/items", AddItemAsync)
+            .Produces<CartItemInfo>(200).ProducesErrors(400, 401, 404, 409, 415, 500);
+        carts.MapPut("/{cartId:guid}/items/{itemId:guid}", SetItemQuantityAsync)
+            .Produces(204).ProducesErrors(400, 401, 404, 409, 415, 500);
+        carts.MapDelete("/{cartId:guid}/items/{itemId:guid}", RemoveItemAsync)
+            .Produces(204).ProducesErrors(401, 404, 409, 500);
+    }
+
+    private static async Task<IResult> CreateAsync(ClaimsPrincipal actor, ICarts carts, CancellationToken cancellationToken)
+    {
+        var cart = await carts.CreateAsync(actor.GetUserId(), cancellationToken);
+        return Results.CreatedAtRoute("ReadCart", new { cart.CartId }, cart);
+    }
+
+    private static async Task<IResult> ListAsync(ClaimsPrincipal actor, ICarts carts, CancellationToken cancellationToken) =>
+        Results.Ok(await carts.ListAsync(actor.GetUserId(), cancellationToken));
+
+    private static async Task<IResult> ReadAsync(Guid cartId, ClaimsPrincipal actor, ICarts carts, CancellationToken cancellationToken)
+    {
+        var cart = await carts.FindAsync(actor.GetUserId(), cartId, cancellationToken);
+        return cart is null ? CartError.CartNotFound.ToHttpResult() : Results.Ok(cart);
+    }
+
+    private static async Task<IResult> AddItemAsync(Guid cartId, AddCartItemRequest request,
+        ClaimsPrincipal actor, AddCartItem addItem, CancellationToken cancellationToken)
+    {
+        var result = await addItem.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
+        return result.Error is { } error ? error.ToHttpResult() : Results.Ok(result.Item);
+    }
+
+    private static async Task<IResult> SetItemQuantityAsync(Guid cartId, Guid itemId,
+        SetCartItemQuantityRequest request, ClaimsPrincipal actor, ICarts carts, CancellationToken cancellationToken)
+    {
+        var result = await carts.SetItemQuantityAsync(request.ToCommand(actor, cartId, itemId), cancellationToken);
+        return result.Error is { } error ? error.ToHttpResult() : Results.NoContent();
+    }
+
+    private static async Task<IResult> RemoveItemAsync(Guid cartId, Guid itemId,
+        ClaimsPrincipal actor, ICarts carts, CancellationToken cancellationToken)
+    {
+        var result = await carts.RemoveItemAsync(actor.ToRemoveItemCommand(cartId, itemId), cancellationToken);
+        return result.Error is { } error ? error.ToHttpResult() : Results.NoContent();
+    }
+}

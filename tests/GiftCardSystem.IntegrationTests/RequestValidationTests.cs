@@ -14,32 +14,53 @@ namespace GiftCardSystem.IntegrationTests;
 public sealed class RequestValidationTests
 {
     [Theory]
-    [InlineData("/api/auth/register", "{}", HttpStatusCode.BadRequest, "InvalidRegistration")]
-    [InlineData("/api/auth/register", """{"username":" ","password":"Example!Password123"}""",
+    [InlineData("{}", HttpStatusCode.BadRequest, "InvalidRegistration")]
+    [InlineData("""{"username":" ","password":"Example!Password123"}""",
         HttpStatusCode.BadRequest, "InvalidRegistration")]
-    [InlineData("/api/auth/register", """{"username":"buyer","password":"Example!Password123","email":"invalid"}""",
+    [InlineData("""{"username":"buyer","password":"Example!Password123","email":"invalid"}""",
         HttpStatusCode.BadRequest, "InvalidEmail")]
-    [InlineData("/api/auth/register", """{"username":5}""", HttpStatusCode.BadRequest, "InvalidRequest")]
-    [InlineData("/api/auth/register", "null", HttpStatusCode.BadRequest, "InvalidRequest")]
-    [InlineData("/api/auth/login", "{}", HttpStatusCode.Unauthorized, "InvalidCredentials")]
-    [InlineData("/api/auth/login", """{"username":"buyer","password":""}""",
-        HttpStatusCode.Unauthorized, "InvalidCredentials")]
-    public async Task Invalid_request_returns_a_contract_error_before_calling_identity(
-        string route, string body, HttpStatusCode status, string code)
+    [InlineData("""{"username":5}""", HttpStatusCode.BadRequest, "InvalidRequest")]
+    [InlineData("null", HttpStatusCode.BadRequest, "InvalidRequest")]
+    public async Task Register_ShouldRejectInvalidRequest_WhenInputIsInvalid(
+        string body, HttpStatusCode status, string code)
     {
+        // Arrange
         using var app = new GiftCardApplication(services =>
             services.Replace(ServiceDescriptor.Scoped<IUserAccounts, UnreachableUserAccounts>()));
         using var client = app.CreateClient();
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
 
-        using var response = await client.PostAsync(route, content);
+        // Act
+        using var response = await client.PostAsync("/api/auth/register", content);
 
+        // Assert
+        await HttpAssertions.ErrorAsync(response, status, code);
+    }
+
+    [Theory]
+    [InlineData("{}", HttpStatusCode.Unauthorized, "InvalidCredentials")]
+    [InlineData("""{"username":"buyer","password":""}""",
+        HttpStatusCode.Unauthorized, "InvalidCredentials")]
+    public async Task Login_ShouldRejectInvalidRequest_WhenCredentialsAreInvalid(
+        string body, HttpStatusCode status, string code)
+    {
+        // Arrange
+        using var app = new GiftCardApplication(services =>
+            services.Replace(ServiceDescriptor.Scoped<IUserAccounts, UnreachableUserAccounts>()));
+        using var client = app.CreateClient();
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+
+        // Act
+        using var response = await client.PostAsync("/api/auth/login", content);
+
+        // Assert
         await HttpAssertions.ErrorAsync(response, status, code);
     }
 
     [Fact]
-    public async Task Invalid_notification_email_is_rejected_before_updating_the_account()
+    public async Task SetEmail_ShouldRejectRequest_WhenAddressIsTooLong()
     {
+        // Arrange
         var user = new UserInfo(Guid.NewGuid(), "buyer", null);
         using var app = new GiftCardApplication(services =>
             services.Replace(ServiceDescriptor.Scoped<IUserAccounts>(_ => new UnreachableUserAccounts(user))));
@@ -52,8 +73,10 @@ public sealed class RequestValidationTests
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", token.RootElement.GetProperty("accessToken").GetString());
 
+        // Act
         using var response = await client.PutAsJsonAsync("/api/me/email", new { email = new string('a', 256) + "@example.com" });
 
+        // Assert
         await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidEmail");
     }
 
