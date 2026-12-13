@@ -25,6 +25,11 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts, IGi
         var issuance = order.Status is OrderStatus.AwaitingReceiptConfirmation or OrderStatus.Completed
             ? await issuances.FindAsync(orderId, cancellationToken)
             : null;
+        if (issuance?.ReceiptConfirmation is not null && order.Status == OrderStatus.AwaitingReceiptConfirmation)
+        {
+            order = order with { Status = OrderStatus.Completed };
+        }
+
         return new(order, await attempts.ListAsync([orderId], cancellationToken), issuance);
     }
 
@@ -42,7 +47,6 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts, IGi
 
         if (attempt.Status == PaymentStatus.Pending && order.Status != OrderStatus.AwaitingPayment)
         {
-            // Reconciliation can commit between the attempt and order reads.
             attempt = await attempts.FindAsync(attemptId, cancellationToken)
                 ?? throw new InvalidOperationException("The payment attempt was lost while reading the order.");
         }

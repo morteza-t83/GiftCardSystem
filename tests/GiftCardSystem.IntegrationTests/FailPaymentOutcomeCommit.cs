@@ -22,7 +22,6 @@ internal sealed class FailPaymentOutcomeCommit(IPaymentAttempts attempts, Purcha
         var result = await attempts.ApplyOutcomeAsync(attempt, outcome, cancellationToken);
         if (result.Applied && shouldFail())
         {
-            // PostgreSQL raises this foreign key violation at commit, after both modules finish writing.
             await database.Database.ExecuteSqlRawAsync("""
                 CREATE TEMP TABLE commit_probe_parent (id int PRIMARY KEY) ON COMMIT DROP;
                 CREATE TEMP TABLE commit_probe_child (

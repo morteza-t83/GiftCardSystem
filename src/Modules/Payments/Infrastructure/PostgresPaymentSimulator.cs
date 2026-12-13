@@ -25,7 +25,6 @@ internal sealed class PostgresPaymentSimulator(NpgsqlDataSource dataSource) : IP
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            // A second statement sees the committed winner even when the insert waited on a concurrent start.
             var payment = await ReadAsync(connection, transaction, command.PaymentAttemptId, cancellationToken);
             if (payment.Amount != command.Amount)
             {

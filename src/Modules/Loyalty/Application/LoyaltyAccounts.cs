@@ -16,6 +16,25 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
         return points <= (account?.AvailablePoints ?? 0);
     }
 
+    public int CalculatePurchasePoints(long paidAmount) => LoyaltyPoint.ForPurchase(paidAmount);
+
+    public async Task AwardPurchasePointsAsync(Guid userId, long paidAmount, CancellationToken cancellationToken)
+    {
+        if (database.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Awarding purchase points requires a receipt confirmation transaction.");
+        }
+
+        var points = CalculatePurchasePoints(paidAmount);
+        var updated = await database.Accounts.Where(account => account.UserId == userId)
+            .ExecuteUpdateAsync(update => update.SetProperty(account => account.Balance,
+                account => account.Balance + points), cancellationToken);
+        if (updated != 1)
+        {
+            throw new InvalidOperationException("The buyer has no Loyalty Account.");
+        }
+    }
+
     public async Task CreateAsync(Guid userId, CancellationToken cancellationToken)
     {
         var account = new LoyaltyAccount(userId);

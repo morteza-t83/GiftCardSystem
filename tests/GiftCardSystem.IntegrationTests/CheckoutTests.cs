@@ -290,7 +290,6 @@ public sealed class CheckoutTests
         var orderId = body.GetProperty("orderId").GetGuid();
         await using var scope = app.Services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>();
-        // Simulate a later cart change independently of the HTTP edit restriction.
         await database.CartItems.Where(item => item.CartId == cartId)
             .ExecuteUpdateAsync(update => update.SetProperty(item => item.Quantity, 3));
 

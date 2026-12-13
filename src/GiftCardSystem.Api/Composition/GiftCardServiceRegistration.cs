@@ -47,6 +47,8 @@ internal static class GiftCardServiceRegistration
         services.AddGiftCardsModule();
         services.AddScoped<IssuanceTransaction>();
         services.AddScoped<IssueOrderGiftCards>();
+        services.AddScoped<ReceiptConfirmationTransaction>();
+        services.AddScoped<ConfirmOrderReceipt>();
 
         services.AddScoped<PurchaseTransaction>();
         services.AddScoped<StartCheckout>();

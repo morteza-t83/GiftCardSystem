@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace GiftCardSystem.IntegrationTests;
 
 [Collection("PostgreSQL")]
-public sealed class PaymentOutcomeTests
+public sealed partial class PaymentOutcomeTests
 {
     [Fact]
     public async Task Reconcile_ShouldReportRetry_WhenIssuanceFailsAfterSavingCards()

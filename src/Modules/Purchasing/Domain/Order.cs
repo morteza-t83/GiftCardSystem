@@ -14,6 +14,11 @@ internal static class Order
             ? OrderStatus.AwaitingReceiptConfirmation
             : throw new InvalidOperationException("Only a paid order can record new issuance.");
 
+    public static OrderStatus Complete(OrderStatus current) =>
+        current == OrderStatus.AwaitingReceiptConfirmation
+            ? OrderStatus.Completed
+            : throw new InvalidOperationException("Only an order awaiting receipt confirmation can complete.");
+
     public static OrderStatus ApplyPaymentOutcome(OrderStatus current, bool succeeded)
     {
         if (current != OrderStatus.AwaitingPayment)

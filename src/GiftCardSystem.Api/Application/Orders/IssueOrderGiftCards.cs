@@ -12,7 +12,7 @@ internal sealed class IssueOrderGiftCards(
     {
         var result = await transaction.RunAsync<OrderIssuanceResult?>(async () =>
         {
-            var order = await orders.LockForIssuanceAsync(userId, orderId, cancellationToken);
+            var order = await orders.LockOwnedAsync(userId, orderId, cancellationToken);
             if (order is null)
             {
                 return null;
