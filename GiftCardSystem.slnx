@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/GiftCardSystem.Api/GiftCardSystem.Api.csproj" />
+  <Project Path="src/Modules/Identity/Identity.csproj" />
+  <Project Path="src/Modules/Loyalty/Loyalty.csproj" />
+  <Project Path="tests/GiftCardSystem.IntegrationTests/GiftCardSystem.IntegrationTests.csproj" />
+</Solution>

@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: giftcards
+      POSTGRES_USER: giftcards
+      POSTGRES_PASSWORD: giftcards
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - giftcards-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "giftcards", "-d", "giftcards"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  postgres-test:
+    image: postgres:16
+    profiles: [test]
+    environment:
+      POSTGRES_DB: giftcards_test
+      POSTGRES_USER: giftcards
+      POSTGRES_PASSWORD: giftcards
+    ports:
+      - "127.0.0.1:5434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "giftcards", "-d", "giftcards_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  giftcards-data:
