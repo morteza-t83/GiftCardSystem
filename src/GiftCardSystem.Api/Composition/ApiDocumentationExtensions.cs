@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 
-namespace GiftCardSystem.Api.OpenApi;
+namespace GiftCardSystem.Api.Composition;
 
 internal static class ApiDocumentationExtensions
 {

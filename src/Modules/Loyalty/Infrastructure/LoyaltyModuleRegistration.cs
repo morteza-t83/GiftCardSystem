@@ -1,6 +1,7 @@
 using System.Data.Common;
 using GiftCardSystem.Loyalty.Application;
 using GiftCardSystem.Loyalty.Contracts;
+using GiftCardSystem.Loyalty.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

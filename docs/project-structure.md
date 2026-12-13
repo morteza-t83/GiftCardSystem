@@ -6,23 +6,35 @@ Status: Approved structure. Identity and Loyalty are implemented for the account
 src/
   GiftCardSystem.Api/
     Endpoints/
-      Requests/
-      Responses/
-      Validation/
-      Mapping/
+      Accounts/
+      Authentication/
+      Common/
     Application/
       Notifications/
-      Workflows/
+      Registration/
     Composition/
-    Infrastructure/Transactions/
-    OpenApi/
+    Infrastructure/
+      Authentication/
+      Notifications/
+      Transactions/
   Modules/
     Identity/
+      Application/
+      Contracts/Registration/
+      Infrastructure/
+        Migrations/
+        Persistence/
     Catalog/
     Purchasing/
     Payments/
     GiftCards/
     Loyalty/
+      Application/
+      Contracts/
+      Domain/
+      Infrastructure/
+        Migrations/
+        Persistence/
 tests/
   GiftCardSystem.UnitTests/
   GiftCardSystem.IntegrationTests/
@@ -30,11 +42,11 @@ docs/
 ```
 
 - Each of the six modules and the API host is one independent C# project. A module is not split into separate projects for each internal layer.
-- Create Contracts, Domain, Application, and Infrastructure folders only where needed. Configuration-based Catalog does not require a DbContext or empty layers for symmetry.
+- Create module layers as needed. Group closely related files inside a layer when the group has a clear responsibility. Keep small layers flat when their files already serve one purpose.
 - Contracts contains a module's public interfaces, operation inputs, shared input format constraints, and information contracts. Its domain model and persistence details belong to the module.
 - Domain contains the module's rules and aggregates and does not depend on DbContext.
-- Application implements local module operations and invokes the domain model. Cross-module workflows live in the host's Application/Workflows.
-- Infrastructure contains the module's persistence models, EF Core mappings, DbContext, and infrastructure implementations.
+- Module Application implements local operations and invokes the domain model. The host's Application groups cross-module operations by feature, such as registration and notifications.
+- Module Infrastructure groups DbContexts and persisted models in `Persistence`. Each module owns its migrations. ASP.NET Core Identity persists users through `IdentityUserEntity` in the Identity module's Infrastructure.
 - Endpoints connects HTTP inputs and outputs to application operations; it is not the location for business formulas or business validation.
 - The transaction tool lives in the host's Infrastructure/Transactions and implements neither workflows nor business rules.
 - The payment simulator belongs to Payments infrastructure. Its state table is durable, and its transactions are independent of local outcome application.
@@ -44,6 +56,6 @@ References: [context map](context-map.md), [use cases](use-cases.md), [module co
 
 ## HTTP requests and composition
 
-- Place HTTP inputs in `Endpoints/Requests` and HTTP-specific outputs in `Endpoints/Responses`. Simple reads can return module information contracts directly. Put HTTP conversion extensions in `Endpoints/Mapping`.
-- Use ASP.NET Core endpoint filters to run the request validators in `Endpoints/Validation` before invoking handlers. This lets each endpoint return the approved error code and status, including 401 for invalid login credentials. ASP.NET Core handles JSON binding errors. Identity applies account policies such as password strength and username uniqueness.
-- Keep each module's service registrations in its `Infrastructure` registration file. Compose them with host service registrations in `Composition`. Use scoped lifetimes for DbContexts, the shared connection, and the workflows that use them. Put the API documentation setup in `OpenApi`.
+- Keep each HTTP feature's handlers, DTOs, validators, and mapping extensions together. Simple reads can return module information contracts directly. Keep the shared validation filter and error handling in `Endpoints/Common`.
+- Run request validators through ASP.NET Core endpoint filters before invoking handlers. ASP.NET Core handles JSON binding errors. Identity applies account policies such as password strength and username uniqueness.
+- Keep each module's registration file in its `Infrastructure` folder. Wire modules, host services, startup migrations, and OpenAPI in `Composition`. Use scoped lifetimes for DbContexts, the shared connection, and the operations that use them.

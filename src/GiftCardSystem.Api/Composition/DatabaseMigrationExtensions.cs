@@ -1,5 +1,5 @@
-using GiftCardSystem.Identity.Infrastructure;
-using GiftCardSystem.Loyalty.Infrastructure;
+using GiftCardSystem.Identity.Infrastructure.Persistence;
+using GiftCardSystem.Loyalty.Infrastructure.Persistence;
 
 namespace GiftCardSystem.Api.Composition;
 

@@ -1,8 +1,9 @@
 using GiftCardSystem.Api.Infrastructure.Transactions;
 using GiftCardSystem.Identity.Contracts;
+using GiftCardSystem.Identity.Contracts.Registration;
 using GiftCardSystem.Loyalty.Contracts;
 
-namespace GiftCardSystem.Api.Application.Workflows;
+namespace GiftCardSystem.Api.Application.Registration;
 
 internal sealed class RegisterUser(
     IUserAccounts users, ILoyaltyAccounts loyalty, RegistrationTransaction transaction)

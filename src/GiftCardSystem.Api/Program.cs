@@ -1,6 +1,7 @@
 using GiftCardSystem.Api.Composition;
-using GiftCardSystem.Api.Endpoints;
-using GiftCardSystem.Api.OpenApi;
+using GiftCardSystem.Api.Endpoints.Accounts;
+using GiftCardSystem.Api.Endpoints.Authentication;
+using GiftCardSystem.Api.Endpoints.Common;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddGiftCardSystem();
@@ -11,6 +12,7 @@ await app.ApplyModuleMigrationsAsync();
 app.UseApiErrors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapAuthenticationEndpoints();
 app.MapAccountEndpoints();
 app.UseApiDocumentation();
 

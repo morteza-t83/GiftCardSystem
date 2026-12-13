@@ -2,7 +2,7 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
-namespace GiftCardSystem.Identity.Infrastructure;
+namespace GiftCardSystem.Identity.Infrastructure.Persistence;
 
 public sealed class IdentityDatabase
 {

@@ -1,7 +1,7 @@
 using System.Data;
 using System.Data.Common;
-using GiftCardSystem.Identity.Infrastructure;
-using GiftCardSystem.Loyalty.Infrastructure;
+using GiftCardSystem.Identity.Infrastructure.Persistence;
+using GiftCardSystem.Loyalty.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GiftCardSystem.Api.Infrastructure.Transactions;

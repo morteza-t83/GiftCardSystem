@@ -1,7 +1,7 @@
-using GiftCardSystem.Api.Endpoints.Responses;
+using GiftCardSystem.Identity.Contracts;
 using Microsoft.AspNetCore.Diagnostics;
 
-namespace GiftCardSystem.Api.Endpoints;
+namespace GiftCardSystem.Api.Endpoints.Common;
 
 internal static class ApiErrors
 {
@@ -10,8 +10,23 @@ internal static class ApiErrors
     public static IResult Result(int status, string code, string message) =>
         Results.Json(new ApiError(code, message), statusCode: status);
 
-    public static IResult InvalidCredentials() =>
-        Result(401, "InvalidCredentials", "The username or password is incorrect.");
+    public static IResult ToHttpResult(this AccountError error) =>
+        Result(error.Code switch
+        {
+            "UserNotFound" => 404,
+            "DuplicateUsername" or "AccountChanged" => 409,
+            _ => 400
+        }, error.Code, error.Message);
+
+    public static RouteHandlerBuilder ProducesErrors(this RouteHandlerBuilder route, params int[] statusCodes)
+    {
+        foreach (var statusCode in statusCodes)
+        {
+            route.Produces<ApiError>(statusCode);
+        }
+
+        return route;
+    }
 
     public static IResult InvalidRequest() => Results.Json(InvalidRequestError, statusCode: 400);
 

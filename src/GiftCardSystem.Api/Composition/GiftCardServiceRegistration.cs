@@ -1,10 +1,9 @@
 using System.Data.Common;
 using GiftCardSystem.Api.Application.Notifications;
-using GiftCardSystem.Api.Application.Workflows;
+using GiftCardSystem.Api.Application.Registration;
 using GiftCardSystem.Api.Infrastructure.Authentication;
 using GiftCardSystem.Api.Infrastructure.Notifications;
 using GiftCardSystem.Api.Infrastructure.Transactions;
-using GiftCardSystem.Api.OpenApi;
 using GiftCardSystem.Identity.Infrastructure;
 using GiftCardSystem.Loyalty.Infrastructure;
 using Microsoft.AspNetCore.Authentication.BearerToken;

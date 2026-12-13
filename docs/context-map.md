@@ -33,7 +33,7 @@ These relationships describe domain information requirements and direction. They
 
 ## Coordination and dependencies
 
-- Cross-module use cases live in the application's workflow layer. This layer is not another bounded context and has no separate domain model.
+- Cross-module use cases live in the host's application layer, which has no domain model of its own.
 - Workflows call public module interfaces. Business formulas and validation remain in their owning modules.
 - The transaction coordinator is only a transaction-management tool; it does not implement workflows or business rules.
 - Mutable domain aggregates and persistence entities do not cross module boundaries. Contracts transfer the required information.

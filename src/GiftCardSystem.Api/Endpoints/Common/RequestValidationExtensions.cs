@@ -1,4 +1,4 @@
-namespace GiftCardSystem.Api.Endpoints.Validation;
+namespace GiftCardSystem.Api.Endpoints.Common;
 
 internal static class RequestValidationExtensions
 {

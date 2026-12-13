@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using GiftCardSystem.Identity.Contracts;
 
-namespace GiftCardSystem.Api.Endpoints.Requests;
+namespace GiftCardSystem.Api.Endpoints.Accounts;
 
 internal sealed record EmailRequest([property: EmailAddress, MaxLength(AccountInputRules.EmailMaxLength)] string? Email);

@@ -1,7 +1,6 @@
-using GiftCardSystem.Api.Application.Notifications;
 using GiftCardSystem.Identity.Contracts;
 
-namespace GiftCardSystem.Api.Application.Workflows;
+namespace GiftCardSystem.Api.Application.Notifications;
 
 public sealed class NotifyOrderReady(
     IUserAccounts users, IOrderReadinessNotifier notifier, ILogger<NotifyOrderReady> logger)

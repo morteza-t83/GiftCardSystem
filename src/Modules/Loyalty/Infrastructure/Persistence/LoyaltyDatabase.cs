@@ -2,7 +2,7 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
-namespace GiftCardSystem.Loyalty.Infrastructure;
+namespace GiftCardSystem.Loyalty.Infrastructure.Persistence;
 
 public sealed class LoyaltyDatabase
 {

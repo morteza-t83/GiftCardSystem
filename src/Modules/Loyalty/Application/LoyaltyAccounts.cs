@@ -1,6 +1,6 @@
 using GiftCardSystem.Loyalty.Contracts;
 using GiftCardSystem.Loyalty.Domain;
-using GiftCardSystem.Loyalty.Infrastructure;
+using GiftCardSystem.Loyalty.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GiftCardSystem.Loyalty.Application;

@@ -1,12 +1,13 @@
 using GiftCardSystem.Identity.Contracts;
-using GiftCardSystem.Identity.Infrastructure;
+using GiftCardSystem.Identity.Contracts.Registration;
+using GiftCardSystem.Identity.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace GiftCardSystem.Identity.Application;
 
-internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
+internal sealed class UserAccounts(UserManager<IdentityUserEntity> users) : IUserAccounts
 {
     public async Task<RegistrationResult> RegisterAsync(RegisterUserCommand command)
     {
@@ -20,7 +21,7 @@ internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
             return new(null, AccountInputRules.InvalidEmail);
         }
 
-        var user = new User { Id = Guid.NewGuid(), UserName = command.Username, Email = command.Email };
+        var user = new IdentityUserEntity { Id = Guid.NewGuid(), UserName = command.Username, Email = command.Email };
         try
         {
             var result = await users.CreateAsync(user, command.Password);
@@ -81,7 +82,7 @@ internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
             ? DuplicateUsername
             : new("InvalidRegistration", string.Join(" ", result.Errors.Select(error => error.Description)));
 
-    private static UserInfo ToInfo(User user) => new(user.Id, user.UserName!, user.Email);
+    private static UserInfo ToInfo(IdentityUserEntity user) => new(user.Id, user.UserName!, user.Email);
 
     private static AccountError DuplicateUsername => new("DuplicateUsername", "That username is already in use.");
 }

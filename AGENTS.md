@@ -22,6 +22,7 @@ If authoritative documents conflict, ask for clarification rather than silently 
 
 - Use the ubiquitous language defined in the project glossary.
 - Avoid unnecessary abstractions and premature generalization.
+- Organize code by architectural layer, then group related files by feature or responsibility within that layer.
 - Put each top-level C# type in its own file. Give interfaces and implementations separate files.
 - Validate HTTP input before running application operations. Keep request validators separate from handlers and business rules in their owning modules.
 - Group related inputs in typed commands or DTOs. Keep HTTP requests, application data, domain entities, and persistence models distinct.

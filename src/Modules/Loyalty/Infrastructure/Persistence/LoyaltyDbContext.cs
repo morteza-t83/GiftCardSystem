@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace GiftCardSystem.Loyalty.Infrastructure;
+namespace GiftCardSystem.Loyalty.Infrastructure.Persistence;
 
 internal sealed class LoyaltyDbContext(DbContextOptions<LoyaltyDbContext> options) : DbContext(options)
 {

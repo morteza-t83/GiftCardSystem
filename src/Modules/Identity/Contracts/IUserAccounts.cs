@@ -1,3 +1,5 @@
+using GiftCardSystem.Identity.Contracts.Registration;
+
 namespace GiftCardSystem.Identity.Contracts;
 
 public interface IUserAccounts

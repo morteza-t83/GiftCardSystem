@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using GiftCardSystem.Api.Application.Notifications;
-using GiftCardSystem.Api.Application.Workflows;
 using GiftCardSystem.Identity.Contracts;
 using GiftCardSystem.Loyalty.Contracts;
 using Microsoft.Extensions.DependencyInjection;
