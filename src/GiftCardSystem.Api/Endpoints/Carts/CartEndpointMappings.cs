@@ -12,8 +12,8 @@ internal static class CartEndpointMappings
     {
         var order = result.Order!;
         var attempt = result.Attempt!;
-        return new(order.OrderId, attempt.PaymentAttemptId, order.Status.ToString(),
-            attempt.Status.ToString(), attempt.Amount, recoveryPath);
+        return new(order.OrderId, attempt.PaymentAttemptId, order.Status,
+            attempt.Status, attempt.Amount, recoveryPath);
     }
 
     public static StartOrderCommand ToCheckoutCommand(this ClaimsPrincipal actor, Guid cartId) =>

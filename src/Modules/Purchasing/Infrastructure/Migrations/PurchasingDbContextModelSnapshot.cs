@@ -102,9 +102,8 @@ namespace GiftCardSystem.Purchasing.Infrastructure.Migrations
                     b.Property<int>("Points")
                         .HasColumnType("integer");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");

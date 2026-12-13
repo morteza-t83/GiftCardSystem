@@ -22,14 +22,14 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             attempt.ToTable("PaymentAttempts");
             attempt.HasKey(row => row.PaymentAttemptId);
             attempt.Property(row => row.PaymentAttemptId).ValueGeneratedNever();
-            attempt.Property(row => row.Status).HasConversion<string>();
+            attempt.Property(row => row.Status).HasConversion<int>();
         });
         modelBuilder.Entity<SimulatedPaymentRow>(payment =>
         {
             payment.ToTable("SimulatedPayments");
             payment.HasKey(row => row.PaymentAttemptId);
             payment.Property(row => row.PaymentAttemptId).ValueGeneratedNever();
-            payment.Property(row => row.Status).HasConversion<string>();
+            payment.Property(row => row.Status).HasConversion<int>();
         });
     }
 }

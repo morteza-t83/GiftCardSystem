@@ -98,6 +98,15 @@ The 50% cap is a maximum, not a requirement to discount exactly half. Spending i
 
 Payment failure leaves the order AwaitingPayment. Issuance failure leaves it Paid. Card expiration does not change a completed order and does not prevent late receipt confirmation or awarding the purchase's points.
 
+Order and payment statuses use strongly typed enums with explicit numeric values. PostgreSQL stores those values as integers. HTTP responses serialize the enum names as strings.
+
+| Persisted status | Numeric values |
+| --- | --- |
+| Order | AwaitingPayment = 0 |
+| Payment Attempt and simulated payment | Pending = 0, Succeeded = 1, Failed = 2 |
+
+Keep assigned values stable. The status migrations convert existing rows from enum names to their corresponding integer values.
+
 ## Loyalty lifecycle
 
 - Registration atomically creates the Identity user and a zero-balance loyalty account. The account already exists for subsequent row locking; it is not lazily created during point operations.

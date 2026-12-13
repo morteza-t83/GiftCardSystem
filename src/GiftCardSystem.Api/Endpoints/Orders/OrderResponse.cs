@@ -1,7 +1,8 @@
 using GiftCardSystem.Api.Endpoints.Payments;
+using GiftCardSystem.Purchasing.Contracts;
 
 namespace GiftCardSystem.Api.Endpoints.Orders;
 
-internal sealed record OrderResponse(Guid OrderId, Guid CartId, string OrderStatus, long CardTotal, long Fee,
+internal sealed record OrderResponse(Guid OrderId, Guid CartId, OrderStatus OrderStatus, long CardTotal, long Fee,
     int Points, long Discount, long PayableAmount, IReadOnlyList<OrderItemResponse> Items,
     IReadOnlyList<PaymentAttemptResponse> PaymentAttempts);

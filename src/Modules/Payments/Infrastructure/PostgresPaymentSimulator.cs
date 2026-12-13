@@ -21,7 +21,7 @@ internal sealed class PostgresPaymentSimulator(NpgsqlDataSource dataSource) : IP
             {
                 insert.Parameters.Add(new() { Value = command.PaymentAttemptId });
                 insert.Parameters.Add(new() { Value = command.Amount });
-                insert.Parameters.Add(new() { Value = nameof(PaymentStatus.Pending) });
+                insert.Parameters.Add(new() { Value = (int)PaymentStatus.Pending });
                 await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -44,7 +44,7 @@ internal sealed class PostgresPaymentSimulator(NpgsqlDataSource dataSource) : IP
                     throw new InvalidOperationException("The simulator payment already has a different amount.");
                 }
 
-                payment = new(command.PaymentAttemptId, amount, Enum.Parse<PaymentStatus>(reader.GetString(1)));
+                payment = new(command.PaymentAttemptId, amount, (PaymentStatus)reader.GetInt32(1));
             }
 
             await transaction.CommitAsync(cancellationToken);

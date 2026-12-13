@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json.Serialization;
 using GiftCardSystem.Api.Application.Carts;
 using GiftCardSystem.Api.Application.Checkout;
 using GiftCardSystem.Api.Application.Orders;
@@ -11,6 +12,8 @@ using GiftCardSystem.Api.Infrastructure.Transactions;
 using GiftCardSystem.Catalog.Infrastructure;
 using GiftCardSystem.Identity.Infrastructure;
 using GiftCardSystem.Loyalty.Infrastructure;
+using GiftCardSystem.Payments.Contracts;
+using GiftCardSystem.Purchasing.Contracts;
 using GiftCardSystem.Purchasing.Infrastructure;
 using GiftCardSystem.Payments.Infrastructure;
 using Microsoft.AspNetCore.Authentication.BearerToken;
@@ -55,6 +58,11 @@ internal static class GiftCardServiceRegistration
             });
         services.AddSingleton<AccessTokens>();
         services.AddAuthorization();
+        services.ConfigureHttpJsonOptions(options =>
+        {
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<OrderStatus>(allowIntegerValues: false));
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<PaymentStatus>(allowIntegerValues: false));
+        });
         services.AddApiDocumentation();
     }
 }

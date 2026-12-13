@@ -40,7 +40,7 @@ internal sealed class PurchasingDbContext(DbContextOptions<PurchasingDbContext> 
             order.ToTable("Orders");
             order.HasKey(row => row.OrderId);
             order.Property(row => row.OrderId).ValueGeneratedNever();
-            order.Property(row => row.Status).HasConversion<string>();
+            order.Property(row => row.Status).HasConversion<int>();
             order.HasIndex(row => row.UserId);
             order.HasOne<CartRow>().WithMany().HasForeignKey(row => row.CartId).OnDelete(DeleteBehavior.Restrict);
             order.HasMany(row => row.Items).WithOne().HasForeignKey(row => row.OrderId);

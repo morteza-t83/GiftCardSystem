@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -41,6 +42,45 @@ public sealed class CheckoutTests
         Assert.Equal(0, order.GetProperty("points").GetInt32());
         Assert.Equal(0, order.GetProperty("discount").GetInt64());
         Assert.Equal(21_000, order.GetProperty("payableAmount").GetInt64());
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldStoreIntegerStatuses_WhenPaymentIsPending()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var buyerId = await AuthorizeBuyerAsync(buyer);
+        var cartId = await SeedCartAsync(app, buyerId);
+
+        // Act
+        using var response = await CheckoutAsync(buyer, cartId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var checkout = await response.Content.ReadFromJsonAsync<JsonElement>();
+        await using var scope = app.Services.CreateAsyncScope();
+        var connection = scope.ServiceProvider.GetRequiredService<DbConnection>();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT o."Status", a."Status", s."Status"
+            FROM purchasing."Orders" o
+            JOIN payments."PaymentAttempts" a ON a."OrderId" = o."OrderId"
+            JOIN payments."SimulatedPayments" s ON s."PaymentAttemptId" = a."PaymentAttemptId"
+            WHERE a."PaymentAttemptId" = @attemptId
+            """;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "attemptId";
+        parameter.Value = checkout.GetProperty("paymentAttemptId").GetGuid();
+        command.Parameters.Add(parameter);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        for (var column = 0; column < reader.FieldCount; column++)
+        {
+            Assert.Equal(typeof(int), reader.GetFieldType(column));
+            Assert.Equal(0, reader.GetInt32(column));
+        }
     }
 
     [Fact]

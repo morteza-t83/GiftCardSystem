@@ -54,8 +54,12 @@ public sealed class PaymentSimulatorTests
             await connection.OpenAsync();
             await using var chooseOutcome = connection.CreateCommand();
             chooseOutcome.CommandText = """
-                UPDATE payments."SimulatedPayments" SET "Status" = 'Succeeded' WHERE "PaymentAttemptId" = @attemptId
+                UPDATE payments."SimulatedPayments" SET "Status" = @status WHERE "PaymentAttemptId" = @attemptId
                 """;
+            var status = chooseOutcome.CreateParameter();
+            status.ParameterName = "status";
+            status.Value = (int)PaymentStatus.Succeeded;
+            chooseOutcome.Parameters.Add(status);
             var parameter = chooseOutcome.CreateParameter();
             parameter.ParameterName = "attemptId";
             parameter.Value = command.PaymentAttemptId;
