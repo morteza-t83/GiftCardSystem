@@ -25,7 +25,6 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
             throw new InvalidOperationException("Awarding purchase points requires a receipt confirmation transaction.");
         }
 
-        // PostgreSQL takes the account row lock and applies the increment to the current balance.
         var points = CalculatePurchasePoints(paidAmount);
         var updated = await database.Accounts.Where(account => account.UserId == userId)
             .ExecuteUpdateAsync(update => update.SetProperty(account => account.Balance,

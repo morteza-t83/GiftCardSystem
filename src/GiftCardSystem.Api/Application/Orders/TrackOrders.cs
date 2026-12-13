@@ -27,7 +27,6 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts, IGi
             : null;
         if (issuance?.ReceiptConfirmation is not null && order.Status == OrderStatus.AwaitingReceiptConfirmation)
         {
-            // The receipt transaction committed between the order and issuance reads.
             order = order with { Status = OrderStatus.Completed };
         }
 
@@ -48,7 +47,6 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts, IGi
 
         if (attempt.Status == PaymentStatus.Pending && order.Status != OrderStatus.AwaitingPayment)
         {
-            // Reconciliation can commit between the attempt and order reads.
             attempt = await attempts.FindAsync(attemptId, cancellationToken)
                 ?? throw new InvalidOperationException("The payment attempt was lost while reading the order.");
         }

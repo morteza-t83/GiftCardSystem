@@ -37,7 +37,6 @@ public sealed partial class PaymentOutcomeTests
         using var app = new GiftCardApplication();
         using var buyer = app.CreateClient();
         var orderId = await IssuePurchaseAsync(buyer);
-        // Current Checkout accepts zero points. Seed the persisted terms of a discounted issued order.
         using (var scope = app.Services.CreateScope())
         {
             var database = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>();

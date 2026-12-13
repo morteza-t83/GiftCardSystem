@@ -29,7 +29,6 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
 
         var previousOrder = await LockAwaitingPaymentOrderAsync(cart, cancellationToken);
 
-        // Outcome reconciliation clears this restriction under the same cart lock.
         await database.Carts.Where(row => row.CartId == cart.CartId)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, true), cancellationToken);
 
@@ -121,7 +120,6 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
 
         await database.Orders.Where(row => row.OrderId == order.OrderId)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
-        // Checkout snapshots every cart item and blocks edits until this outcome commits.
         await database.CartItems.Where(row => row.CartId == order.CartId).ExecuteDeleteAsync(cancellationToken);
         return status;
     }

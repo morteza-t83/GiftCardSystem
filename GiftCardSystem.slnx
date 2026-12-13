@@ -1,6 +1,5 @@
 <Solution>
   <Project Path="src/GiftCardSystem.Api/GiftCardSystem.Api.csproj" />
-  <!-- Add future module and test projects to their corresponding solution folders. -->
   <Folder Name="/Modules/">
     <Project Path="src/Modules/Catalog/Catalog.csproj" />
     <Project Path="src/Modules/GiftCards/GiftCards.csproj" />

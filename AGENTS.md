@@ -32,7 +32,7 @@ If authoritative documents conflict, ask for clarification rather than silently 
 - Name tests `Function_Should_When`, such as `UpdateQuantity_ShouldUpdateQuantity_WhenQuantityIsValid`.
 - Give each test one behavior and one Act operation. Prepare required entities and initial state directly during Arrange.
 - Test domain rules directly with domain objects. Avoid DI containers and configuration infrastructure in domain unit tests.
-- Keep comments in implementations only when they explain a non-obvious decision that the code does not make clear.
+- Do not add comments in code. Remove existing comments when changing code, except comments in auto-generated files and `// Arrange`, `// Act`, and `// Assert` section comments in tests.
 
 ## Git Workflow
 

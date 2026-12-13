@@ -30,7 +30,6 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
             return new(existing, Created: false);
         }
 
-        // Match PostgreSQL timestamp precision so the first response and replay are identical.
         var now = clock.GetUtcNow().ToUniversalTime();
         var confirmedAt = now.AddTicks(-(now.Ticks % 10));
         var updated = await database.Issuances.Where(row => row.OrderId == orderId && row.ConfirmedAt == null)
@@ -52,7 +51,6 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
             throw new InvalidOperationException("Issuing Gift Cards requires a transaction.");
         }
 
-        // Match PostgreSQL timestamp precision before deriving validity or returning the initial collection.
         var now = clock.GetUtcNow().ToUniversalTime();
         var issuedAt = now.AddTicks(-(now.Ticks % 10));
         while (true)
@@ -77,7 +75,6 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
             catch (DbUpdateException exception) when (exception.InnerException is PostgresException
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: GiftCardsDbContext.CardCodeConstraint })
             {
-                // EF rolls the failed save back to its savepoint before reporting the collision.
                 database.ChangeTracker.Clear();
             }
         }
