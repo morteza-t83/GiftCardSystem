@@ -219,7 +219,7 @@ public sealed partial class PaymentOutcomeTests
     }
 
     [Fact]
-    public async Task Reconcile_ShouldPreserveRefilledCart_WhenEarlierRequestAppliesAfterRefill()
+    public async Task Reconcile_ShouldPreserveNewCart_WhenEarlierRequestResumesAfterSuccessfulPayment()
     {
         // Arrange
         var outcomeReads = 0;
@@ -243,8 +243,11 @@ public sealed partial class PaymentOutcomeTests
         await firstReadOutcome.Task.WaitAsync(TimeSpan.FromSeconds(15));
         using var paid = await ReconcileAsync(buyer, attemptId);
         paid.EnsureSuccessStatusCode();
-        using var refill = await AddItemAsync(buyer, cartId);
-        refill.EnsureSuccessStatusCode();
+        using var newCart = await buyer.PostAsync("/api/carts", null);
+        newCart.EnsureSuccessStatusCode();
+        var newCartId = (await newCart.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("cartId").GetGuid();
+        using var added = await AddItemAsync(buyer, newCartId);
+        added.EnsureSuccessStatusCode();
 
         // Act
         resumeFirst.SetResult();
@@ -252,8 +255,8 @@ public sealed partial class PaymentOutcomeTests
 
         // Assert
         response.EnsureSuccessStatusCode();
-        await AssertLocalStateAsync(buyer, cartId, orderId, attemptId, "Succeeded", "AwaitingReceiptConfirmation", 1);
-        var cart = await buyer.GetFromJsonAsync<JsonElement>($"/api/carts/{cartId}");
+        await AssertLocalStateAsync(buyer, cartId, orderId, attemptId, "Succeeded", "AwaitingReceiptConfirmation", 0);
+        var cart = await buyer.GetFromJsonAsync<JsonElement>($"/api/carts/{newCartId}");
         Assert.Equal(2, Assert.Single(cart.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
     }
 
@@ -465,7 +468,7 @@ public sealed partial class PaymentOutcomeTests
     }
 
     [Fact]
-    public async Task Reconcile_ShouldKeepCodesPrivate_WhenReadinessIsLogged()
+    public async Task Reconcile_ShouldCaptureReadinessEmailWithoutCodes_WhenCardsAreIssuedInDevelopment()
     {
         // Arrange
         using var logs = new CaptureLogs();
@@ -473,8 +476,9 @@ public sealed partial class PaymentOutcomeTests
             environment: "Development");
         using var buyer = app.CreateClient();
         var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
-        using var email = await buyer.PutAsJsonAsync("/api/me/email", new { email = "buyer@example.com" });
-        email.EnsureSuccessStatusCode();
+        var email = $"buyer-{Guid.NewGuid():N}@example.test";
+        using var updated = await buyer.PutAsJsonAsync("/api/me/email", new { email });
+        updated.EnsureSuccessStatusCode();
         using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
         selected.EnsureSuccessStatusCode();
 
@@ -486,13 +490,16 @@ public sealed partial class PaymentOutcomeTests
         var body = await reconciled.Content.ReadAsStringAsync();
         var order = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
         var cards = order.GetProperty("issuance").GetProperty("cards");
-        Assert.Contains(logs.Messages, message => message.Contains("buyer@example.com") &&
-            message.Contains($"/api/orders/{orderId}."));
+        using var mailpit = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:18025") };
+        var query = Uri.EscapeDataString($"to:{email}");
+        var mailBody = await mailpit.GetStringAsync($"/view/latest.txt?query={query}");
+        Assert.Contains($"http://localhost:5080/api/orders/{orderId}", mailBody);
         Assert.All(cards.EnumerateArray(), card =>
         {
             var code = card.GetProperty("code").GetGuid().ToString();
             Assert.DoesNotContain(code, body, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(code, reconciled.Headers.ToString(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(code, mailBody, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(logs.Messages, message => message.Contains(code, StringComparison.OrdinalIgnoreCase));
         });
     }
@@ -589,14 +596,21 @@ public sealed partial class PaymentOutcomeTests
         Assert.Equal(paymentStatus, attempt.GetProperty("paymentStatus").GetString());
         var order = await client.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
         Assert.Equal(orderStatus, order.GetProperty("orderStatus").GetString());
+        Assert.Equal(cartId, order.GetProperty("cartId").GetGuid());
         Assert.Equal(2, Assert.Single(order.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
+        if (cartItemCount == 0)
+        {
+            using var deleted = await client.GetAsync($"/api/carts/{cartId}");
+            await HttpAssertions.ErrorAsync(deleted, HttpStatusCode.NotFound, "CartNotFound");
+            var carts = await client.GetFromJsonAsync<JsonElement[]>("/api/carts");
+            Assert.DoesNotContain(carts!, listed => listed.GetProperty("cartId").GetGuid() == cartId);
+            return;
+        }
+
         var cart = await client.GetFromJsonAsync<JsonElement>($"/api/carts/{cartId}");
         Assert.Equal(paymentStatus != "Pending", cart.GetProperty("canEdit").GetBoolean());
         var items = cart.GetProperty("items");
         Assert.Equal(cartItemCount, items.GetArrayLength());
-        if (cartItemCount == 1)
-        {
-            Assert.Equal(2, items[0].GetProperty("quantity").GetInt32());
-        }
+        Assert.Equal(2, items[0].GetProperty("quantity").GetInt32());
     }
 }

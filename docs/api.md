@@ -43,7 +43,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 | GET /api/carts/{cartId} | Cart identifier | Items, quantities, whether editing is permitted |
 | POST /api/carts/{cartId}/quote | `points` (nonnegative 32-bit integer) | `cardTotal`, `fee`, `discount`, and `payableAmount` in whole toman |
 | POST /api/carts/{cartId}/items | Card amount and quantity | Add quantity; equal amounts combine in the existing item |
-| PUT /api/carts/{cartId}/items/{itemId} | New quantity | Set item quantity |
+| PUT /api/carts/{cartId}/items/{itemId} | New quantity | Set item quantity to a higher or lower positive value within the Cart limit |
 | DELETE /api/carts/{cartId}/items/{itemId} | Item identifier | Remove item |
 | POST /api/carts/{cartId}/checkout | Points to spend | Order identifier/details, payment attempt identifier/state, final amount |
 | GET /api/orders | None | The user's orders, including information needed to find an in-progress attempt |
@@ -85,6 +85,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 ## Success responses and representation
 
 - Creating a user, cart, or new Checkout attempt returns 201. Login, reads, quotes, reconcile, issuance, and receipt confirmation return 200. Email updates, quantity updates, and item deletion may return 204 without a body.
+- After successful payment reconciliation, the originating Cart returns `404 CartNotFound` and is omitted from the Cart list. Order and Payment Attempt endpoints retain purchase history, and reconciliation can be replayed using the original Payment Attempt ID.
 - Adding an item returns 200 with the item and combined quantity, providing one contract for creating a new item and increasing an existing one.
 - If local Checkout commits but the simulator-start response cannot be obtained, return 202 with the Pending attempt details and recovery path for that same attempt. Do not claim rollback or definitive payment failure.
 - JSON monetary amounts are integers in whole toman and use currency-independent field names such as `payableAmount`. Quantities and points are integers. Timestamps are ISO 8601 UTC; identifiers are strings. Order and payment states are represented by their enum names as JSON strings, such as "AwaitingPayment" and "Pending".

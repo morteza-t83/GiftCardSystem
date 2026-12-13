@@ -83,10 +83,7 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
             throw new InvalidOperationException("Locking a purchase requires the payment outcome transaction.");
         }
 
-        if (await database.LockCartAsync(userId, order.CartId, cancellationToken) is null)
-        {
-            throw new InvalidOperationException("The payment's originating cart was not found.");
-        }
+        await database.LockCartAsync(userId, order.CartId, cancellationToken);
 
         var matches = await database.Orders.FromSql($"""
             SELECT * FROM purchasing."Orders"
@@ -105,9 +102,12 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         }
 
         var status = Order.ApplyPaymentOutcome(order.Status, succeeded);
-        var unlocked = await database.Carts.Where(row => row.CartId == order.CartId && row.PaymentInProgress)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, false), cancellationToken);
-        if (unlocked != 1)
+        var cart = database.Carts.Where(row => row.CartId == order.CartId && row.PaymentInProgress);
+        var affected = succeeded
+            ? await cart.ExecuteDeleteAsync(cancellationToken)
+            : await cart.ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, false),
+                cancellationToken);
+        if (affected != 1)
         {
             throw new InvalidOperationException("The originating cart has no payment in progress.");
         }
@@ -119,7 +119,6 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
 
         await database.Orders.Where(row => row.OrderId == order.OrderId)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
-        await database.CartItems.Where(row => row.CartId == order.CartId).ExecuteDeleteAsync(cancellationToken);
         return status;
     }
 

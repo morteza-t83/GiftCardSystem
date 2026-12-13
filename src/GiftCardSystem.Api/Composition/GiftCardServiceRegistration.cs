@@ -62,7 +62,7 @@ internal static class GiftCardServiceRegistration
         services.AddScoped<AddCartItem>();
         services.AddScoped<QuoteCart>();
         services.AddScoped<NotifyOrderReady>();
-        services.AddSingleton<IOrderReadinessNotifier, DevelopmentOrderReadinessNotifier>();
+        services.AddSingleton<IOrderReadinessNotifier, MailpitOrderReadinessNotifier>();
 
         services.AddSingleton(TimeProvider.System);
         services.AddAuthentication(AccessTokens.Scheme).AddBearerToken();

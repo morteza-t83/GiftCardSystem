@@ -21,12 +21,12 @@ References: [system design](system-design.md), [context map](context-map.md), [m
 | Retry issuance | Explicit API for a Paid order whose issuance did not finish; repeated issuance returns the existing collection and creates no fresh cards |
 | View order/cards | Only the order owner; codes stay out of URLs, email, and logs; cards are active until one year after issue, then expire |
 | Confirm receipt | After all cards are issued, the owner explicitly confirms the whole collection; confirmation, purchase points, and order completion commit atomically; repetition is ineffective |
-| Notify readiness | If the user has configured email, produce a simulated notification and order link; run outside the transaction, do not retry failed delivery, and do not block access or confirmation |
+| Notify readiness | If the user has configured email, send a readiness email with an Order link to local Mailpit in Development. Run outside the transaction. Access and confirmation remain available if delivery fails, and delivery is attempted once |
 
 ## Error and recovery boundaries
 
 - Definitive payment failure releases the reservation and permits cart editing. It does not remove cart items.
-- Successfully recorded payment consumes the reservation and removes purchased items from the originating cart. Later issuance failure does not roll back those changes.
+- Successfully recorded payment consumes the reservation and deletes the originating Cart and its items while retaining Order and Payment Attempt history. Later issuance failure does not roll back those changes.
 - Unknown outcome or failed local application does not create another attempt; recover the same one.
 - Failed issuance leaves no partial collection or cards. The Paid order remains retryable.
 - Failed confirmation leaves no partially recorded confirmation, points, or completion. Repeating successful confirmation does not award points again.
