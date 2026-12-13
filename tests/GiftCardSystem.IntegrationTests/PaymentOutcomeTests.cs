@@ -7,12 +7,47 @@ using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
+using GiftCardSystem.GiftCards.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace GiftCardSystem.IntegrationTests;
 
 [Collection("PostgreSQL")]
 public sealed class PaymentOutcomeTests
 {
+    [Fact]
+    public async Task Reconcile_ShouldReportRetry_WhenIssuanceFailsAfterSavingCards()
+    {
+        // Arrange
+        var fail = new FailAfterSavingCards();
+        using var app = new GiftCardApplication(services =>
+            services.ConfigureDbContext<GiftCardsDbContext>(options => options.AddInterceptors(fail)));
+        using var buyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+
+        // Act
+        using var response = await ReconcileAsync(buyer, attemptId);
+
+        // Assert
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Succeeded", result.GetProperty("paymentStatus").GetString());
+        Assert.Equal("Paid", result.GetProperty("orderStatus").GetString());
+        Assert.True(result.GetProperty("canRetryIssuance").GetBoolean());
+        Assert.False(result.GetProperty("cardsIssued").GetBoolean());
+        var order = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
+        Assert.False(order.TryGetProperty("issuance", out _));
+        var dataSource = app.Services.GetRequiredService<NpgsqlDataSource>();
+        await using var command = dataSource.CreateCommand("""
+            SELECT count(*) FROM gift_cards."Issuances" WHERE "OrderId" = $1
+            """);
+        command.Parameters.Add(new() { Value = orderId });
+        Assert.Equal(0L, Assert.IsType<long>(await command.ExecuteScalarAsync()));
+    }
+
     [Theory]
     [InlineData("Succeeded")]
     [InlineData("Failed")]
@@ -34,7 +69,7 @@ public sealed class PaymentOutcomeTests
     }
 
     [Theory]
-    [InlineData("Succeeded", "Paid", 0)]
+    [InlineData("Succeeded", "AwaitingReceiptConfirmation", 0)]
     [InlineData("Failed", "AwaitingPayment", 1)]
     public async Task Reconcile_ShouldCommitLocalEffects_WhenOutcomeIsDefinitive(
         string outcome, string orderStatus, int cartItemCount)
@@ -79,7 +114,7 @@ public sealed class PaymentOutcomeTests
     }
 
     [Theory]
-    [InlineData("Succeeded", "Paid", 0)]
+    [InlineData("Succeeded", "AwaitingReceiptConfirmation", 0)]
     [InlineData("Failed", "AwaitingPayment", 1)]
     public async Task Reconcile_ShouldRecordDurableOutcome_WhenFailedCommitIsRetried(
         string outcome, string orderStatus, int cartItemCount)
@@ -142,7 +177,7 @@ public sealed class PaymentOutcomeTests
     }
 
     [Theory]
-    [InlineData("Succeeded", "Paid", 0)]
+    [InlineData("Succeeded", "AwaitingReceiptConfirmation", 0)]
     [InlineData("Failed", "AwaitingPayment", 1)]
     public async Task Reconcile_ShouldApplyEffectsOnce_WhenRequestsRace(
         string outcome, string orderStatus, int cartItemCount)
@@ -217,7 +252,7 @@ public sealed class PaymentOutcomeTests
 
         // Assert
         response.EnsureSuccessStatusCode();
-        await AssertLocalStateAsync(buyer, cartId, orderId, attemptId, "Succeeded", "Paid", 1);
+        await AssertLocalStateAsync(buyer, cartId, orderId, attemptId, "Succeeded", "AwaitingReceiptConfirmation", 1);
         var cart = await buyer.GetFromJsonAsync<JsonElement>($"/api/carts/{cartId}");
         Assert.Equal(2, Assert.Single(cart.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
     }
@@ -292,6 +327,185 @@ public sealed class PaymentOutcomeTests
         await HttpAssertions.ErrorAsync(response, status, code);
     }
 
+    [Fact]
+    public async Task Issue_ShouldReturnOneCollection_WhenConcurrentRetriesFollowFailedIssuance()
+    {
+        // Arrange
+        var fail = new FailAfterSavingCards();
+        using var app = new GiftCardApplication(services =>
+            services.ConfigureDbContext<GiftCardsDbContext>(options => options.AddInterceptors(fail)));
+        using var buyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+        reconciled.EnsureSuccessStatusCode();
+        var url = $"/api/orders/{orderId}/issuance";
+
+        // Act
+        var responses = await Task.WhenAll(buyer.PostAsync(url, null), buyer.PostAsync(url, null));
+
+        // Assert
+        using var first = responses[0];
+        using var second = responses[1];
+        first.EnsureSuccessStatusCode();
+        second.EnsureSuccessStatusCode();
+        var issued = await first.Content.ReadFromJsonAsync<JsonElement>();
+        var replay = await second.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AwaitingReceiptConfirmation", issued.GetProperty("orderStatus").GetString());
+        Assert.True(JsonElement.DeepEquals(issued, replay));
+        Assert.Equal(2L, await CountIssuedCardsAsync(app, orderId));
+
+        var attempt = await buyer.GetFromJsonAsync<JsonElement>($"/api/payment-attempts/{attemptId}");
+        Assert.Equal("Succeeded", attempt.GetProperty("paymentStatus").GetString());
+    }
+
+    [Fact]
+    public async Task ReadOrder_ShouldShowExpiredCards_WhenClockReachesTheGregorianAnniversary()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        app.Clock.UtcNow = new(2028, 2, 29, 12, 0, 0, TimeSpan.Zero);
+        using var buyer = app.CreateClient();
+        var username = $"buyer-{Guid.NewGuid():N}";
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer, username);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+        reconciled.EnsureSuccessStatusCode();
+        var expiresAt = new DateTimeOffset(2029, 2, 28, 12, 0, 0, TimeSpan.Zero);
+        app.Clock.UtcNow = expiresAt;
+        await LoginAsync(buyer, username);
+
+        // Act
+        var order = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
+
+        // Assert
+        var cards = order.GetProperty("issuance").GetProperty("cards");
+        Assert.Equal(2, cards.GetArrayLength());
+        Assert.All(cards.EnumerateArray(), card =>
+        {
+            Assert.Equal("Expired", card.GetProperty("status").GetString());
+            Assert.Equal(expiresAt, card.GetProperty("expiresAt").GetDateTimeOffset());
+            Assert.Equal(new DateTimeOffset(2028, 2, 29, 12, 0, 0, TimeSpan.Zero),
+                card.GetProperty("issuedAt").GetDateTimeOffset());
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AccessIssuance_ShouldHideCards_WhenCallerDoesNotOwnTheOrder(bool retry)
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        using var otherBuyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        await AuthorizeAsync(otherBuyer);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+        reconciled.EnsureSuccessStatusCode();
+
+        // Act
+        using var response = retry
+            ? await otherBuyer.PostAsync($"/api/orders/{orderId}/issuance", null)
+            : await otherBuyer.GetAsync($"/api/orders/{orderId}");
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "OrderNotFound");
+    }
+
+    [Fact]
+    public async Task ListOrders_ShouldOmitIssuance_WhenTheOrderHasCards()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+        reconciled.EnsureSuccessStatusCode();
+
+        // Act
+        var orders = await buyer.GetFromJsonAsync<JsonElement[]>("/api/orders");
+
+        // Assert
+        var order = Assert.Single(orders!);
+        Assert.Equal(orderId, order.GetProperty("orderId").GetGuid());
+        Assert.False(order.TryGetProperty("issuance", out _));
+    }
+
+    [Fact]
+    public async Task ReadOrder_ShouldShowOneUniqueCodePerUnit_WhenPaymentSucceeds()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+        reconciled.EnsureSuccessStatusCode();
+
+        // Act
+        var order = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
+
+        // Assert
+        var cards = order.GetProperty("issuance").GetProperty("cards").EnumerateArray().ToArray();
+        Assert.Equal(2, cards.Length);
+        Assert.All(cards, card =>
+        {
+            Assert.Equal(10_000L, card.GetProperty("amount").GetInt64());
+            Assert.Equal('4', card.GetProperty("code").GetGuid().ToString()[14]);
+        });
+        Assert.NotEqual(cards[0].GetProperty("code").GetGuid(), cards[1].GetProperty("code").GetGuid());
+    }
+
+    [Fact]
+    public async Task Reconcile_ShouldKeepCodesPrivate_WhenReadinessIsLogged()
+    {
+        // Arrange
+        using var logs = new CaptureLogs();
+        using var app = new GiftCardApplication(services => services.AddLogging(builder => builder.AddProvider(logs)),
+            environment: "Development");
+        using var buyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        using var email = await buyer.PutAsJsonAsync("/api/me/email", new { email = "buyer@example.com" });
+        email.EnsureSuccessStatusCode();
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+
+        // Act
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+
+        // Assert
+        reconciled.EnsureSuccessStatusCode();
+        var body = await reconciled.Content.ReadAsStringAsync();
+        var order = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
+        var cards = order.GetProperty("issuance").GetProperty("cards");
+        Assert.Contains(logs.Messages, message => message.Contains($"View order at /api/orders/{orderId}."));
+        Assert.All(cards.EnumerateArray(), card =>
+        {
+            var code = card.GetProperty("code").GetGuid().ToString();
+            Assert.DoesNotContain(code, body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(code, reconciled.Headers.ToString(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(logs.Messages, message => message.Contains(code, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    private static async Task<long> CountIssuedCardsAsync(GiftCardApplication app, Guid orderId)
+    {
+        var dataSource = app.Services.GetRequiredService<NpgsqlDataSource>();
+        await using var command = dataSource.CreateCommand("""
+            SELECT count(*) FROM gift_cards."GiftCards" WHERE "OrderId" = $1
+            """);
+        command.Parameters.Add(new() { Value = orderId });
+        return Assert.IsType<long>(await command.ExecuteScalarAsync());
+    }
+
     private static Task<HttpResponseMessage> ReconcileAsync(HttpClient client, Guid attemptId) =>
         client.PostAsync($"/api/payment-attempts/{attemptId}/reconcile", null);
 
@@ -331,9 +545,9 @@ public sealed class PaymentOutcomeTests
     private static Task<HttpResponseMessage> SelectAsync(HttpClient client, Guid attemptId, string outcome) =>
         client.PostAsJsonAsync($"/api/simulation/payment-attempts/{attemptId}/result", new { outcome });
 
-    private static async Task<(Guid CartId, Guid OrderId, Guid AttemptId)> StartPurchaseAsync(HttpClient buyer)
+    private static async Task<(Guid CartId, Guid OrderId, Guid AttemptId)> StartPurchaseAsync(HttpClient buyer, string? username = null)
     {
-        await AuthorizeAsync(buyer);
+        await AuthorizeAsync(buyer, username);
         using var cart = await buyer.PostAsync("/api/carts", null);
         cart.EnsureSuccessStatusCode();
         var cartId = (await cart.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("cartId").GetGuid();
@@ -345,12 +559,19 @@ public sealed class PaymentOutcomeTests
         return (cartId, purchase.GetProperty("orderId").GetGuid(), purchase.GetProperty("paymentAttemptId").GetGuid());
     }
 
-    private static async Task AuthorizeAsync(HttpClient buyer)
+    private static async Task AuthorizeAsync(HttpClient buyer, string? username = null)
     {
-        var credentials = new { username = $"buyer-{Guid.NewGuid():N}", password = "Example!Password123" };
-        using var registration = await buyer.PostAsJsonAsync("/api/auth/register", credentials);
+        username ??= $"buyer-{Guid.NewGuid():N}";
+        using var registration = await buyer.PostAsJsonAsync("/api/auth/register",
+            new { username, password = "Example!Password123" });
         registration.EnsureSuccessStatusCode();
-        using var login = await buyer.PostAsJsonAsync("/api/auth/login", credentials);
+        await LoginAsync(buyer, username);
+    }
+
+    private static async Task LoginAsync(HttpClient buyer, string username)
+    {
+        using var login = await buyer.PostAsJsonAsync("/api/auth/login",
+            new { username, password = "Example!Password123" });
         login.EnsureSuccessStatusCode();
         var authentication = await login.Content.ReadFromJsonAsync<JsonElement>();
         buyer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Modules/Catalog/Catalog.csproj" />
+    <ProjectReference Include="../../src/Modules/GiftCards/GiftCards.csproj" />
     <ProjectReference Include="../../src/Modules/Loyalty/Loyalty.csproj" />
     <ProjectReference Include="../../src/Modules/Purchasing/Purchasing.csproj" />
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />

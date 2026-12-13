@@ -68,7 +68,7 @@ public sealed class OpenApiTests
         // Assert
         var schemas = document.RootElement.GetProperty("components").GetProperty("schemas");
         var checkout = schemas.GetProperty("CheckoutResponse").GetProperty("properties");
-        AssertStringEnum(schemas, checkout.GetProperty("orderStatus"), "AwaitingPayment", "Paid", "Cancelled");
+        AssertStringEnum(schemas, checkout.GetProperty("orderStatus"), "AwaitingPayment", "Paid", "Cancelled", "AwaitingReceiptConfirmation", "Completed");
         AssertStringEnum(schemas, checkout.GetProperty("paymentStatus"), "Pending", "Succeeded", "Failed");
     }
 

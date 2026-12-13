@@ -6,7 +6,8 @@ using GiftCardSystem.Purchasing.Contracts;
 namespace GiftCardSystem.Api.Application.Payments;
 
 internal sealed class ReconcilePaymentAttempt(
-    TrackOrders tracking, RecoverPaymentStart paymentStart, PurchaseTransaction transaction, IOrders orders, IPaymentAttempts attempts)
+    TrackOrders tracking, RecoverPaymentStart paymentStart, PurchaseTransaction transaction, IOrders orders,
+    IPaymentAttempts attempts, IssueOrderGiftCards issuance, ILogger<ReconcilePaymentAttempt> logger)
 {
     public async Task<ReconciledPaymentAttempt?> ExecuteAsync(Guid userId, Guid attemptId, CancellationToken cancellationToken)
     {
@@ -18,7 +19,7 @@ internal sealed class ReconcilePaymentAttempt(
         var (order, attempt) = purchase;
         if (attempt.Status != PaymentStatus.Pending)
         {
-            return new(attempt, order.Status);
+            return await TryIssueAsync(userId, new(attempt, order.Status), cancellationToken);
         }
 
         var outcome = await paymentStart.TryStartOrReadAsync(attempt, cancellationToken);
@@ -37,7 +38,7 @@ internal sealed class ReconcilePaymentAttempt(
             return new(attempt, order.Status);
         }
 
-        return await transaction.RunAsync(async () =>
+        var reconciled = await transaction.RunAsync(async () =>
         {
             var lockedOrder = await orders.LockForPaymentAsync(userId, order, cancellationToken);
             var (recorded, applied) = await attempts.ApplyOutcomeAsync(attempt, outcome.Status, cancellationToken);
@@ -46,5 +47,27 @@ internal sealed class ReconcilePaymentAttempt(
                 : lockedOrder.Status;
             return new ReconciledPaymentAttempt(recorded, orderStatus);
         }, cancellationToken);
+
+        return await TryIssueAsync(userId, reconciled, cancellationToken);
+    }
+
+    private async Task<ReconciledPaymentAttempt> TryIssueAsync(
+        Guid userId, ReconciledPaymentAttempt result, CancellationToken cancellationToken)
+    {
+        if (result.Attempt.Status != PaymentStatus.Succeeded || result.OrderStatus != OrderStatus.Paid)
+        {
+            return result;
+        }
+
+        try
+        {
+            var issued = await issuance.ExecuteAsync(userId, result.Attempt.OrderId, cancellationToken);
+            return issued is null ? result : result with { OrderStatus = issued.OrderStatus };
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Gift Card Issuance did not finish for order {OrderId}.", result.Attempt.OrderId);
+            return result;
+        }
     }
 }

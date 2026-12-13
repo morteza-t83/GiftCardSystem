@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <ProjectReference Include="../Modules/Catalog/Catalog.csproj" />
+    <ProjectReference Include="../Modules/GiftCards/GiftCards.csproj" />
     <ProjectReference Include="../Modules/Identity/Identity.csproj" />
     <ProjectReference Include="../Modules/Loyalty/Loyalty.csproj" />
     <ProjectReference Include="../Modules/Purchasing/Purchasing.csproj" />

@@ -3,6 +3,7 @@
   <!-- Add future module and test projects to their corresponding solution folders. -->
   <Folder Name="/Modules/">
     <Project Path="src/Modules/Catalog/Catalog.csproj" />
+    <Project Path="src/Modules/GiftCards/GiftCards.csproj" />
     <Project Path="src/Modules/Identity/Identity.csproj" />
     <Project Path="src/Modules/Loyalty/Loyalty.csproj" />
     <Project Path="src/Modules/Purchasing/Purchasing.csproj" />

@@ -12,6 +12,8 @@ internal static class OrderEndpoints
         orders.MapGet("", ListAsync).Produces<OrderResponse[]>(200).ProducesErrors(401, 500);
         orders.MapGet("/{orderId:guid}", ReadAsync).WithName("ReadOrder")
             .Produces<OrderResponse>(200).ProducesErrors(401, 404, 500);
+        orders.MapPost("/{orderId:guid}/issuance", IssueAsync)
+            .Produces<IssueOrderResponse>(200).ProducesErrors(401, 404, 409, 500);
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal actor, TrackOrders tracking, CancellationToken cancellationToken)
@@ -21,11 +23,33 @@ internal static class OrderEndpoints
     }
 
     private static async Task<IResult> ReadAsync(Guid orderId, ClaimsPrincipal actor,
-        TrackOrders tracking, CancellationToken cancellationToken)
+        TrackOrders tracking, HttpContext http, CancellationToken cancellationToken)
     {
         var order = await tracking.FindAsync(actor.GetUserId(), orderId, cancellationToken);
-        return order is null
-            ? ApiErrors.Result(404, "OrderNotFound", "The order was not found.")
-            : Results.Ok(order.ToResponse());
+        if (order is null)
+        {
+            return ApiErrors.Result(404, "OrderNotFound", "The order was not found.");
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(order.ToResponse());
+    }
+
+    private static async Task<IResult> IssueAsync(Guid orderId, ClaimsPrincipal actor,
+        IssueOrderGiftCards issue, HttpContext http, CancellationToken cancellationToken)
+    {
+        var result = await issue.ExecuteAsync(actor.GetUserId(), orderId, cancellationToken);
+        if (result is null)
+        {
+            return ApiErrors.Result(404, "OrderNotFound", "The order was not found.");
+        }
+
+        if (result.Issuance is not { } issuance)
+        {
+            return ApiErrors.Result(409, "OrderNotPaid", "The order must be paid before issuing Gift Cards.");
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(result.ToResponse(issuance));
     }
 }

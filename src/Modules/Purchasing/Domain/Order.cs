@@ -9,6 +9,11 @@ internal static class Order
         && order.Items.Select(item => (item.Amount, item.Quantity))
             .SequenceEqual(items.OrderBy(item => item.Amount).Select(item => (item.Amount, item.Quantity)));
 
+    public static OrderStatus RecordIssuance(OrderStatus current) =>
+        current == OrderStatus.Paid
+            ? OrderStatus.AwaitingReceiptConfirmation
+            : throw new InvalidOperationException("Only a paid order can record new issuance.");
+
     public static OrderStatus ApplyPaymentOutcome(OrderStatus current, bool succeeded)
     {
         if (current != OrderStatus.AwaitingPayment)
