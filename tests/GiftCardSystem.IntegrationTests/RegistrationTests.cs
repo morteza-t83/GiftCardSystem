@@ -25,7 +25,7 @@ public sealed class RegistrationTests
         Assert.Equal("/api/me", response.Headers.Location?.OriginalString);
         await using var fresh = app.Services.CreateAsyncScope();
         var user = await fresh.ServiceProvider.GetRequiredService<IUserAccounts>()
-            .CheckCredentialsAsync(username, Password);
+            .CheckCredentialsAsync(new LoginCredentials(username, Password));
         Assert.NotNull(user);
         Assert.Equal(username, user.Username);
         Assert.Null(user.Email);

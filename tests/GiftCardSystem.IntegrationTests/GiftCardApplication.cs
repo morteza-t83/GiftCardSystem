@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace GiftCardSystem.IntegrationTests;
 
-internal sealed class GiftCardApplication(Action<IServiceCollection>? configure = null)
+internal sealed class GiftCardApplication(Action<IServiceCollection>? configure = null, string environment = "Testing")
     : WebApplicationFactory<Program>
 {
     public TestClock Clock { get; } = new();
@@ -24,7 +24,7 @@ internal sealed class GiftCardApplication(Action<IServiceCollection>? configure 
             throw new InvalidOperationException("Set GIFTCARD_TEST_CONNECTION to a dedicated test database.");
         }
 
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?> { ["ConnectionStrings:GiftCards"] = connectionString.ConnectionString }));
         builder.ConfigureServices(services =>

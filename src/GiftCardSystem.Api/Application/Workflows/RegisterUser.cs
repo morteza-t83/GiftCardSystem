@@ -8,12 +8,12 @@ internal sealed class RegisterUser(
     IUserAccounts users, ILoyaltyAccounts loyalty, RegistrationTransaction transaction)
 {
     public async Task<RegistrationResult> ExecuteAsync(
-        string? username, string? password, string? email, CancellationToken cancellationToken)
+        RegisterUserCommand command, CancellationToken cancellationToken)
     {
         await transaction.StartAsync(cancellationToken);
         try
         {
-            var result = await users.RegisterAsync(username, password, email);
+            var result = await users.RegisterAsync(command);
             if (result.User is { } user)
             {
                 await loyalty.CreateAsync(user.UserId, cancellationToken);

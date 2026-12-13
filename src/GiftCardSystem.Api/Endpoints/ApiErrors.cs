@@ -1,11 +1,19 @@
+using GiftCardSystem.Api.Endpoints.Responses;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace GiftCardSystem.Api.Endpoints;
 
 internal static class ApiErrors
 {
+    private static readonly ApiError InvalidRequestError = new("InvalidRequest", "The request is invalid.");
+
     public static IResult Result(int status, string code, string message) =>
         Results.Json(new ApiError(code, message), statusCode: status);
+
+    public static IResult InvalidCredentials() =>
+        Result(401, "InvalidCredentials", "The username or password is incorrect.");
+
+    public static IResult InvalidRequest() => Results.Json(InvalidRequestError, statusCode: 400);
 
     public static void UseApiErrors(this WebApplication app)
     {
@@ -23,7 +31,7 @@ internal static class ApiErrors
     private static Task WriteAsync(HttpContext context) => context.Response.WriteAsJsonAsync(
         context.Response.StatusCode switch
         {
-            400 => new ApiError("InvalidRequest", "The request is invalid."),
+            400 => InvalidRequestError,
             401 => new ApiError("AuthenticationRequired", "A valid bearer token is required."),
             404 => new ApiError("NotFound", "The resource was not found."),
             405 => new ApiError("MethodNotAllowed", "This method is not allowed for the resource."),
@@ -31,6 +39,4 @@ internal static class ApiErrors
             500 => new ApiError("UnexpectedError", "An unexpected error occurred."),
             _ => new ApiError("RequestFailed", "The request could not be completed.")
         });
-
-    private sealed record ApiError(string Code, string Message);
 }

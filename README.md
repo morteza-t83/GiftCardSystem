@@ -13,6 +13,8 @@ dotnet run --project src/GiftCardSystem.Api
 
 The API starts at `http://localhost:5080` and applies the Identity and Loyalty migrations on startup. Override the database connection with `ConnectionStrings__GiftCards`.
 
+In Development, open [Swagger UI](http://localhost:5080/swagger) to explore the API. Run `POST /api/auth/login`, then select **Authorize** and paste the returned `accessToken` to try protected routes.
+
 | Route | Request or result |
 | --- | --- |
 | `POST /api/auth/register` | Send `username`, `password`, and optional `email`. Returns 201. |

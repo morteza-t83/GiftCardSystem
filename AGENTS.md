@@ -22,6 +22,11 @@ If authoritative documents conflict, ask for clarification rather than silently 
 
 - Use the ubiquitous language defined in the project glossary.
 - Avoid unnecessary abstractions and premature generalization.
+- Put each top-level C# type in its own file. Give interfaces and implementations separate files.
+- Validate HTTP input before running application operations. Keep request validators separate from handlers and business rules in their owning modules.
+- Group related inputs in typed commands or DTOs. Keep HTTP requests, application data, domain entities, and persistence models distinct.
+- Map HTTP DTOs with extension methods in the HTTP layer. Keep handlers focused on invoking operations and returning responses.
+- Use the built-in DI container and dedicated registration extensions. Keep `Program.cs` focused on composing the host and pipeline.
 
 ## Git Workflow
 

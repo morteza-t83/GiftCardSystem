@@ -3,8 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using GiftCardSystem.Api.Application.Notifications;
 using GiftCardSystem.Api.Application.Workflows;
-using GiftCardSystem.Api.Infrastructure.Notifications;
 using GiftCardSystem.Identity.Contracts;
 using GiftCardSystem.Loyalty.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,7 +69,7 @@ public sealed class AccountTests
 
         var orderId = Guid.NewGuid();
         await SendReadinessAsync(app, user.UserId, orderId);
-        Assert.Equal((address, $"/api/orders/{orderId}"), Assert.Single(notifier.Sent));
+        Assert.Equal(new OrderReadinessMessage(address, $"/api/orders/{orderId}"), Assert.Single(notifier.Sent));
 
         using var removed = await client.PutAsJsonAsync("/api/me/email", new { email = (string?)null });
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
@@ -105,12 +105,12 @@ public sealed class AccountTests
     private static async Task SendReadinessAsync(GiftCardApplication app, Guid userId, Guid orderId)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<NotifyOrderReady>().ExecuteAsync(userId, orderId);
+        await scope.ServiceProvider.GetRequiredService<NotifyOrderReady>().ExecuteAsync(new(userId, orderId));
     }
 
     private sealed class RecordingNotifier : IOrderReadinessNotifier
     {
-        public List<(string Email, string Link)> Sent { get; } = [];
-        public void Send(string email, string orderLink) => Sent.Add((email, orderLink));
+        public List<OrderReadinessMessage> Sent { get; } = [];
+        public void Send(OrderReadinessMessage message) => Sent.Add(message);
     }
 }

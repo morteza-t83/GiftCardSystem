@@ -6,7 +6,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GiftCardSystem.Api.Infrastructure.Transactions;
 
-internal sealed class RegistrationTransaction(DbConnection connection, IServiceProvider modules)
+internal sealed class RegistrationTransaction(
+    DbConnection connection, IdentityDatabase identityDatabase, LoyaltyDatabase loyaltyDatabase)
 {
     private DbTransaction? active;
     private IDbContextTransaction? identity;
@@ -22,8 +23,8 @@ internal sealed class RegistrationTransaction(DbConnection connection, IServiceP
         active = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
-            identity = await modules.EnlistIdentityAsync(active, cancellationToken);
-            loyalty = await modules.EnlistLoyaltyAsync(active, cancellationToken);
+            identity = await identityDatabase.EnlistAsync(active, cancellationToken);
+            loyalty = await loyaltyDatabase.EnlistAsync(active, cancellationToken);
         }
         catch
         {
@@ -52,8 +53,8 @@ internal sealed class RegistrationTransaction(DbConnection connection, IServiceP
         finally
         {
             await ReleaseAsync();
-            modules.ClearIdentityTracking();
-            modules.ClearLoyaltyTracking();
+            identityDatabase.ClearTracking();
+            loyaltyDatabase.ClearTracking();
         }
     }
 

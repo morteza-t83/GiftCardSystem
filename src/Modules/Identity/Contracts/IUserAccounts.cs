@@ -2,12 +2,8 @@ namespace GiftCardSystem.Identity.Contracts;
 
 public interface IUserAccounts
 {
-    Task<RegistrationResult> RegisterAsync(string? username, string? password, string? email);
-    Task<UserInfo?> CheckCredentialsAsync(string? username, string? password);
+    Task<RegistrationResult> RegisterAsync(RegisterUserCommand command);
+    Task<UserInfo?> CheckCredentialsAsync(LoginCredentials credentials);
     Task<UserInfo?> FindAsync(Guid userId);
-    Task<AccountError?> SetEmailAsync(Guid userId, string? email);
+    Task<AccountError?> SetEmailAsync(SetNotificationEmailCommand command);
 }
-
-public sealed record UserInfo(Guid UserId, string Username, string? Email);
-public sealed record RegistrationResult(UserInfo? User, AccountError? Error);
-public sealed record AccountError(string Code, string Message);

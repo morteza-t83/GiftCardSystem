@@ -9,7 +9,7 @@ internal sealed class AccessTokens(IOptionsMonitor<BearerTokenOptions> options)
 {
     internal const string Scheme = BearerTokenDefaults.AuthenticationScheme;
 
-    public TokenResponse Issue(Guid userId)
+    public IssuedAccessToken Issue(Guid userId)
     {
         var settings = options.Get(Scheme);
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
@@ -20,9 +20,7 @@ internal sealed class AccessTokens(IOptionsMonitor<BearerTokenOptions> options)
         };
         var ticket = new AuthenticationTicket(principal, properties, $"{Scheme}:AccessToken");
 
-        return new("Bearer", settings.BearerTokenProtector.Protect(ticket),
+        return new(settings.BearerTokenProtector.Protect(ticket),
             (int)settings.BearerTokenExpiration.TotalSeconds);
     }
 }
-
-internal sealed record TokenResponse(string TokenType, string AccessToken, int ExpiresIn);

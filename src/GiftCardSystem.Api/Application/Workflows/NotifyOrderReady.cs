@@ -1,4 +1,4 @@
-using GiftCardSystem.Api.Infrastructure.Notifications;
+using GiftCardSystem.Api.Application.Notifications;
 using GiftCardSystem.Identity.Contracts;
 
 namespace GiftCardSystem.Api.Application.Workflows;
@@ -6,18 +6,19 @@ namespace GiftCardSystem.Api.Application.Workflows;
 public sealed class NotifyOrderReady(
     IUserAccounts users, IOrderReadinessNotifier notifier, ILogger<NotifyOrderReady> logger)
 {
-    public async Task ExecuteAsync(Guid userId, Guid orderId)
+    public async Task ExecuteAsync(OrderReadinessNotification notification)
     {
         try
         {
-            if ((await users.FindAsync(userId))?.Email is { } email)
+            if ((await users.FindAsync(notification.UserId))?.Email is { } email)
             {
-                notifier.Send(email, $"/api/orders/{orderId}");
+                notifier.Send(new(email, $"/api/orders/{notification.OrderId}"));
             }
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not simulate the readiness notification for order {OrderId}.", orderId);
+            logger.LogWarning(exception, "Could not simulate the readiness notification for order {OrderId}.",
+                notification.OrderId);
         }
     }
 }

@@ -9,14 +9,21 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
 {
     public async Task CreateAsync(Guid userId, CancellationToken cancellationToken)
     {
-        database.Accounts.Add(new LoyaltyAccount(userId));
+        var account = new LoyaltyAccount(userId);
+        database.Accounts.Add(new(account.UserId, account.Balance, account.ReservedPoints));
         await database.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<LoyaltyAccountInfo?> FindAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var account = await database.Accounts.AsNoTracking()
+        var row = await database.Accounts.AsNoTracking()
             .SingleOrDefaultAsync(account => account.UserId == userId, cancellationToken);
-        return account is null ? null : new(account.Balance, account.ReservedPoints, account.AvailablePoints);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var account = new LoyaltyAccount(row.UserId, row.Balance, row.ReservedPoints);
+        return new(account.Balance, account.ReservedPoints, account.AvailablePoints);
     }
 }

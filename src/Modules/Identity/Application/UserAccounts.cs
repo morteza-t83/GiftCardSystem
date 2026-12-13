@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations;
-using System.Diagnostics.CodeAnalysis;
 using GiftCardSystem.Identity.Contracts;
 using GiftCardSystem.Identity.Infrastructure;
 using Microsoft.AspNetCore.Identity;
@@ -10,22 +8,22 @@ namespace GiftCardSystem.Identity.Application;
 
 internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
 {
-    public async Task<RegistrationResult> RegisterAsync(string? username, string? password, string? email)
+    public async Task<RegistrationResult> RegisterAsync(RegisterUserCommand command)
     {
-        if (!HasCredentialInput(username, password))
+        if (!AccountInputRules.HasCredentials(command.Username, command.Password))
         {
-            return new(null, new("InvalidRegistration", "Enter a valid username and password."));
+            return new(null, AccountInputRules.InvalidRegistration);
         }
 
-        if (!IsValidEmail(email))
+        if (!AccountInputRules.IsValidEmail(command.Email))
         {
-            return new(null, InvalidEmail);
+            return new(null, AccountInputRules.InvalidEmail);
         }
 
-        var user = new User { Id = Guid.NewGuid(), UserName = username, Email = email };
+        var user = new User { Id = Guid.NewGuid(), UserName = command.Username, Email = command.Email };
         try
         {
-            var result = await users.CreateAsync(user, password);
+            var result = await users.CreateAsync(user, command.Password);
             return result.Succeeded ? new(ToInfo(user), null) : new(null, RegistrationError(result));
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
@@ -37,15 +35,15 @@ internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
         }
     }
 
-    public async Task<UserInfo?> CheckCredentialsAsync(string? username, string? password)
+    public async Task<UserInfo?> CheckCredentialsAsync(LoginCredentials credentials)
     {
-        if (!HasCredentialInput(username, password))
+        if (!AccountInputRules.HasCredentials(credentials.Username, credentials.Password))
         {
             return null;
         }
 
-        var user = await users.FindByNameAsync(username);
-        return user is not null && await users.CheckPasswordAsync(user, password) ? ToInfo(user) : null;
+        var user = await users.FindByNameAsync(credentials.Username);
+        return user is not null && await users.CheckPasswordAsync(user, credentials.Password) ? ToInfo(user) : null;
     }
 
     public async Task<UserInfo?> FindAsync(Guid userId)
@@ -54,20 +52,20 @@ internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
         return user is null ? null : ToInfo(user);
     }
 
-    public async Task<AccountError?> SetEmailAsync(Guid userId, string? email)
+    public async Task<AccountError?> SetEmailAsync(SetNotificationEmailCommand command)
     {
-        if (!IsValidEmail(email))
+        if (!AccountInputRules.IsValidEmail(command.Email))
         {
-            return InvalidEmail;
+            return AccountInputRules.InvalidEmail;
         }
 
-        var user = await users.FindByIdAsync(userId.ToString());
+        var user = await users.FindByIdAsync(command.UserId.ToString());
         if (user is null)
         {
             return new("UserNotFound", "The user was not found.");
         }
 
-        var result = await users.SetEmailAsync(user, email);
+        var result = await users.SetEmailAsync(user, command.Email);
         if (result.Succeeded)
         {
             return null;
@@ -75,15 +73,8 @@ internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
 
         return result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure))
             ? new("AccountChanged", "The account was updated by another request. Try again.")
-            : InvalidEmail;
+            : AccountInputRules.InvalidEmail;
     }
-
-    private static bool HasCredentialInput(
-        [NotNullWhen(true)] string? username, [NotNullWhen(true)] string? password) =>
-        !string.IsNullOrWhiteSpace(username) && username.Length <= 256 && !string.IsNullOrEmpty(password);
-
-    private static bool IsValidEmail(string? email) =>
-        email is null || (email.Length <= 256 && new EmailAddressAttribute().IsValid(email));
 
     private static AccountError RegistrationError(IdentityResult result) =>
         result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.DuplicateUserName))
@@ -92,6 +83,5 @@ internal sealed class UserAccounts(UserManager<User> users) : IUserAccounts
 
     private static UserInfo ToInfo(User user) => new(user.Id, user.UserName!, user.Email);
 
-    private static AccountError InvalidEmail => new("InvalidEmail", "Enter a valid notification email or use null to remove it.");
     private static AccountError DuplicateUsername => new("DuplicateUsername", "That username is already in use.");
 }
