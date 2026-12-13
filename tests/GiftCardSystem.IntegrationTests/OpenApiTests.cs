@@ -7,7 +7,7 @@ namespace GiftCardSystem.IntegrationTests;
 public sealed class OpenApiTests
 {
     [Fact]
-    public async Task Development_exposes_documented_account_operations_and_bearer_authentication()
+    public async Task ReadOpenApi_ShouldDocumentAccountOperations_WhenEnvironmentIsDevelopment()
     {
         // Arrange
         using var app = new GiftCardApplication(environment: "Development");
@@ -40,7 +40,7 @@ public sealed class OpenApiTests
     }
 
     [Fact]
-    public async Task OpenApi_and_Swagger_UI_are_unavailable_outside_development()
+    public async Task ReadOpenApi_ShouldReturnNotFound_WhenEnvironmentIsNotDevelopment()
     {
         // Arrange
         using var app = new GiftCardApplication();

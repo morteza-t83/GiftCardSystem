@@ -8,7 +8,7 @@ namespace GiftCardSystem.IntegrationTests;
 public sealed class CatalogTests
 {
     [Fact]
-    public async Task Visitor_can_read_preset_amounts_and_custom_amount_rules()
+    public async Task ReadCatalog_ShouldReturnConfiguredDefaults_WhenVisitorRequestsCatalog()
     {
         // Arrange
         using var app = new GiftCardApplication();
@@ -28,7 +28,7 @@ public sealed class CatalogTests
     }
 
     [Fact]
-    public async Task Catalog_response_reflects_configured_amounts()
+    public async Task ReadCatalog_ShouldReturnConfiguredValues_WhenCatalogSettingsOverrideDefaults()
     {
         // Arrange
         using var app = new GiftCardApplication();

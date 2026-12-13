@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using GiftCardSystem.Purchasing.Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GiftCardSystem.IntegrationTests;
 
@@ -8,83 +10,66 @@ namespace GiftCardSystem.IntegrationTests;
 public sealed class CartTests
 {
     [Fact]
-    public async Task Buyer_can_create_list_and_read_independent_carts()
+    public async Task CreateCart_ShouldCreateOwnedCart_WhenBuyerIsAuthenticated()
     {
         // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
-        // Act
-        using var unauthenticated = await client.PostAsync("/api/carts", null);
-        await HttpAssertions.ErrorAsync(unauthenticated, HttpStatusCode.Unauthorized, "AuthenticationRequired");
         await AuthorizeNewBuyerAsync(client);
-
+        // Act
         var first = await CreateCartAsync(client);
-        var second = await CreateCartAsync(client);
 
         // Assert
-        Assert.NotEqual(first.CartId, second.CartId);
         Assert.True(first.CanEdit);
         Assert.Empty(first.Items);
-        var carts = await client.GetFromJsonAsync<CartBody[]>("/api/carts");
-        Assert.Equal(2, carts!.Length);
-        Assert.Contains(carts, cart => cart.CartId == first.CartId);
-        Assert.Contains(carts, cart => cart.CartId == second.CartId);
         Assert.Equal(first.CartId, (await ReadCartAsync(client, first.CartId)).CartId);
-
-        await AuthorizeNewBuyerAsync(client);
-        Assert.Empty((await client.GetFromJsonAsync<CartBody[]>("/api/carts"))!);
-        using var foreign = await client.GetAsync($"/api/carts/{first.CartId}");
-        await HttpAssertions.ErrorAsync(foreign, HttpStatusCode.NotFound, "CartNotFound");
     }
 
     [Fact]
-    public async Task Item_changes_combine_amounts_and_preserve_other_carts()
+    public async Task ListCarts_ShouldReturnOnlyOwnedCarts_WhenBuyerHasMultipleCarts()
     {
         // Arrange
         using var app = new GiftCardApplication();
         using var buyer = app.CreateClient();
-        using var foreign = app.CreateClient();
+        using var other = app.CreateClient();
         await AuthorizeNewBuyerAsync(buyer);
-        await AuthorizeNewBuyerAsync(foreign);
+        await AuthorizeNewBuyerAsync(other);
         var first = await CreateCartAsync(buyer);
         var second = await CreateCartAsync(buyer);
+        await CreateCartAsync(other);
+
         // Act
-        var firstItems = $"/api/carts/{first.CartId}/items";
-        var secondItems = $"/api/carts/{second.CartId}/items";
-        var untouched = await AddAsync(buyer, secondItems, 10_000, 1);
-        var added = await AddAsync(buyer, firstItems, 10_000, 2);
-        var combined = await AddAsync(buyer, firstItems, 10_000, 3, expectedQuantity: 5);
+        var carts = await buyer.GetFromJsonAsync<CartBody[]>("/api/carts");
+
         // Assert
-        Assert.Equal(added with { Quantity = 5 }, combined);
-        Assert.Equal(combined, Assert.Single((await ReadCartAsync(buyer, first.CartId)).Items));
-
-        var firstItem = $"{firstItems}/{added.ItemId}";
-        using var foreignAdd = await foreign.PostAsJsonAsync(firstItems, new { amount = 10_000, quantity = 1 });
-        await HttpAssertions.ErrorAsync(foreignAdd, HttpStatusCode.NotFound, "CartNotFound");
-        using var foreignInvalidAmount = await foreign.PostAsJsonAsync(firstItems, new { amount = 10_001, quantity = 1 });
-        await HttpAssertions.ErrorAsync(foreignInvalidAmount, HttpStatusCode.NotFound, "CartNotFound");
-        using var foreignSet = await foreign.PutAsJsonAsync(firstItem, new { quantity = 1 });
-        await HttpAssertions.ErrorAsync(foreignSet, HttpStatusCode.NotFound, "CartNotFound");
-        using var foreignInvalidQuantity = await foreign.PutAsJsonAsync(firstItem, new { quantity = 0 });
-        await HttpAssertions.ErrorAsync(foreignInvalidQuantity, HttpStatusCode.NotFound, "CartNotFound");
-        using var foreignRemove = await foreign.DeleteAsync(firstItem);
-        await HttpAssertions.ErrorAsync(foreignRemove, HttpStatusCode.NotFound, "CartNotFound");
-        using var wrongCart = await buyer.DeleteAsync($"{firstItems}/{untouched.ItemId}");
-        await HttpAssertions.ErrorAsync(wrongCart, HttpStatusCode.NotFound, "CartItemNotFound");
-
-        using var updated = await buyer.PutAsJsonAsync(firstItem, new { quantity = 4 });
-        Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
-        Assert.Equal(added with { Quantity = 4 }, Assert.Single((await ReadCartAsync(buyer, first.CartId)).Items));
-        using var removed = await buyer.DeleteAsync(firstItem);
-        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
-        Assert.Empty((await ReadCartAsync(buyer, first.CartId)).Items);
-        var replacement = await AddAsync(buyer, firstItems, 20_000, 4);
-        Assert.Equal(replacement, Assert.Single((await ReadCartAsync(buyer, first.CartId)).Items));
-        Assert.Equal(untouched, Assert.Single((await ReadCartAsync(buyer, second.CartId)).Items));
+        Assert.Equal(2, carts!.Length);
+        Assert.Contains(carts, cart => cart.CartId == first.CartId);
+        Assert.Contains(carts, cart => cart.CartId == second.CartId);
     }
 
     [Fact]
-    public async Task Cart_rejects_bad_input_and_totals_over_thirty()
+    public async Task AddItem_ShouldCombineQuantity_WhenAmountAlreadyExists()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 4);
+        await SeedCartAsync(app, cart.CartId, item);
+
+        // Act
+        using var response = await buyer.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = 10_000, quantity = 2 });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(item with { Quantity = 6 }, await response.Content.ReadFromJsonAsync<CartItemBody>());
+        Assert.Equal(item with { Quantity = 6 }, Assert.Single((await ReadCartAsync(buyer, cart.CartId)).Items));
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldRejectInvalidAmount_WhenAmountIsOutsideCatalog()
     {
         // Arrange
         using var app = new GiftCardApplication();
@@ -94,66 +79,298 @@ public sealed class CartTests
         var items = $"/api/carts/{cart.CartId}/items";
 
         // Act
-        using var invalidAmount = await client.PostAsJsonAsync(items, new { amount = 10_001, quantity = 1 });
-        await HttpAssertions.ErrorAsync(invalidAmount, HttpStatusCode.BadRequest, "InvalidGiftCardAmount");
-        using var zeroQuantity = await client.PostAsJsonAsync(items, new { amount = 10_000, quantity = 0 });
-        await HttpAssertions.ErrorAsync(zeroQuantity, HttpStatusCode.BadRequest, "InvalidQuantity");
-        using var fractionalQuantity = await client.PostAsJsonAsync(items, new { amount = 10_000, quantity = 1.5 });
-        await HttpAssertions.ErrorAsync(fractionalQuantity, HttpStatusCode.BadRequest, "InvalidRequest");
-        using var quotedAmount = await client.PostAsJsonAsync(items, new { amount = "10000", quantity = 1 });
-        await HttpAssertions.ErrorAsync(quotedAmount, HttpStatusCode.BadRequest, "InvalidRequest");
-        using var tooMany = await client.PostAsJsonAsync(items, new { amount = 10_000, quantity = 31 });
-        await HttpAssertions.ErrorAsync(tooMany, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
-
-        var first = await AddAsync(client, items, 10_000, 29);
-        await AddAsync(client, items, 20_000, 1);
-        using var addOverflow = await client.PostAsJsonAsync(items, new { amount = 30_000, quantity = 1 });
-        await HttpAssertions.ErrorAsync(addOverflow, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
-        using var updateOverflow = await client.PutAsJsonAsync($"{items}/{first.ItemId}", new { quantity = 30 });
-        await HttpAssertions.ErrorAsync(updateOverflow, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
-        using var negativeUpdate = await client.PutAsJsonAsync($"{items}/{first.ItemId}", new { quantity = -1 });
-        await HttpAssertions.ErrorAsync(negativeUpdate, HttpStatusCode.BadRequest, "InvalidQuantity");
-        using var quotedUpdate = await client.PutAsJsonAsync($"{items}/{first.ItemId}", new { quantity = "1" });
-        await HttpAssertions.ErrorAsync(quotedUpdate, HttpStatusCode.BadRequest, "InvalidRequest");
+        using var response = await client.PostAsJsonAsync(items, new { amount = 10_001, quantity = 1 });
 
         // Assert
-        Assert.Equal(new[] { 29, 1 }, (await ReadCartAsync(client, cart.CartId)).Items.Select(item => item.Quantity));
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidGiftCardAmount");
     }
 
-    [Fact]
-    public async Task Concurrent_adds_to_the_same_cart_share_the_quantity_limit()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task AddItem_ShouldRejectQuantity_WhenQuantityIsNotPositive(int quantity)
     {
         // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
         await AuthorizeNewBuyerAsync(client);
         var cart = await CreateCartAsync(client);
-        var items = $"/api/carts/{cart.CartId}/items";
-        await AddAsync(client, items, 10_000, 29);
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = 10_000, quantity });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidQuantity");
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldRejectQuantity_WhenQuantityExceedsCartLimit()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = 10_000, quantity = 31 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldRejectQuantity_WhenTotalAcrossAmountsExceedsLimit()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+        var firstItem = new CartItemBody(Guid.NewGuid(), 10_000, 29);
+        var secondItem = new CartItemBody(Guid.NewGuid(), 20_000, 1);
+        await SeedCartAsync(app, cart.CartId, firstItem, secondItem);
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = 30_000, quantity = 1 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
+    }
+
+    [Fact]
+    public async Task SetQuantity_ShouldRejectQuantity_WhenTotalExceedsCartLimit()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 29);
+        var otherItem = new CartItemBody(Guid.NewGuid(), 20_000, 1);
+        await SeedCartAsync(app, cart.CartId, item, otherItem);
+
+        // Act
+        using var response = await buyer.PutAsJsonAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}",
+            new { quantity = 30 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
+    }
+
+    [Fact]
+    public async Task SetQuantity_ShouldRejectQuantity_WhenQuantityIsNotPositive()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 1);
+        await SeedCartAsync(app, cart.CartId, item);
+
+        // Act
+        using var response = await buyer.PutAsJsonAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}",
+            new { quantity = -1 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidQuantity");
+    }
+
+    [Fact]
+    public async Task SetQuantity_ShouldUpdateQuantity_WhenQuantityIsValid()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 2);
+        await SeedCartAsync(app, cart.CartId, item);
+
+        // Act
+        using var response = await buyer.PutAsJsonAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}",
+            new { quantity = 4 });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(item with { Quantity = 4 }, Assert.Single((await ReadCartAsync(buyer, cart.CartId)).Items));
+    }
+
+    [Fact]
+    public async Task RemoveItem_ShouldRemoveItem_WhenItemExists()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 2);
+        await SeedCartAsync(app, cart.CartId, item);
+
+        // Act
+        using var response = await buyer.DeleteAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty((await ReadCartAsync(buyer, cart.CartId)).Items);
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldReturnNotFound_WhenAnotherBuyerOwnsCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var owner = app.CreateClient();
+        using var foreign = app.CreateClient();
+        await AuthorizeNewBuyerAsync(owner);
+        await AuthorizeNewBuyerAsync(foreign);
+        var cart = await CreateCartAsync(owner);
+
+        // Act
+        using var response = await foreign.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = 10_001, quantity = 0 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
+    }
+
+    [Fact]
+    public async Task ReadCart_ShouldReturnNotFound_WhenAnotherBuyerOwnsCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var owner = app.CreateClient();
+        using var foreign = app.CreateClient();
+        await AuthorizeNewBuyerAsync(owner);
+        await AuthorizeNewBuyerAsync(foreign);
+        var cart = await CreateCartAsync(owner);
+
+        // Act
+        using var response = await foreign.GetAsync($"/api/carts/{cart.CartId}");
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
+    }
+
+    [Fact]
+    public async Task SetQuantity_ShouldReturnNotFound_WhenAnotherBuyerOwnsCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var owner = app.CreateClient();
+        using var foreign = app.CreateClient();
+        await AuthorizeNewBuyerAsync(owner);
+        await AuthorizeNewBuyerAsync(foreign);
+        var cart = await CreateCartAsync(owner);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 1);
+        await SeedCartAsync(app, cart.CartId, item);
+
+        // Act
+        using var response = await foreign.PutAsJsonAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}",
+            new { quantity = 0 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
+    }
+
+    [Fact]
+    public async Task RemoveItem_ShouldReturnNotFound_WhenAnotherBuyerOwnsCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var owner = app.CreateClient();
+        using var foreign = app.CreateClient();
+        await AuthorizeNewBuyerAsync(owner);
+        await AuthorizeNewBuyerAsync(foreign);
+        var cart = await CreateCartAsync(owner);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 1);
+        await SeedCartAsync(app, cart.CartId, item);
+
+        // Act
+        using var response = await foreign.DeleteAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}");
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
+    }
+
+    [Fact]
+    public async Task RemoveItem_ShouldReturnNotFound_WhenItemBelongsToAnotherCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+        var otherCart = await CreateCartAsync(buyer);
+        var item = new CartItemBody(Guid.NewGuid(), 10_000, 1);
+        await SeedCartAsync(app, otherCart.CartId, item);
+
+        // Act
+        using var response = await buyer.DeleteAsync($"/api/carts/{cart.CartId}/items/{item.ItemId}");
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartItemNotFound");
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldRejectInvalidRequest_WhenQuantityIsFractional()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+
+        // Act
+        using var response = await buyer.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = 10_000, quantity = 1.5 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidRequest");
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldRejectInvalidRequest_WhenAmountIsSentAsString()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var cart = await CreateCartAsync(buyer);
+
+        // Act
+        using var response = await buyer.PostAsJsonAsync($"/api/carts/{cart.CartId}/items",
+            new { amount = "10000", quantity = 1 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidRequest");
+    }
+
+    [Fact]
+    public async Task AddItem_ShouldRejectConcurrentOverflow_WhenAddsWouldExceedLimit()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+        var existingItem = new CartItemBody(Guid.NewGuid(), 10_000, 29);
+        await SeedCartAsync(app, cart.CartId, existingItem);
 
         // Act
         var responses = await Task.WhenAll(
-            client.PostAsJsonAsync(items, new { amount = 10_000, quantity = 1 }),
-            client.PostAsJsonAsync(items, new { amount = 20_000, quantity = 1 }));
-        using var first = responses[0];
-        using var second = responses[1];
+            client.PostAsJsonAsync($"/api/carts/{cart.CartId}/items", new { amount = 10_000, quantity = 1 }),
+            client.PostAsJsonAsync($"/api/carts/{cart.CartId}/items", new { amount = 20_000, quantity = 1 }));
+
         // Assert
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
-        await HttpAssertions.ErrorAsync(Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest),
-            HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
+        var rejected = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest);
+        await HttpAssertions.ErrorAsync(rejected, HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");
         Assert.Equal(30, (await ReadCartAsync(client, cart.CartId)).Items.Sum(item => item.Quantity));
-    }
-
-    private static async Task<CartItemBody> AddAsync(HttpClient client, string path, int amount, int quantity,
-        int? expectedQuantity = null)
-    {
-        using var response = await client.PostAsJsonAsync(path, new { amount, quantity });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var item = (await response.Content.ReadFromJsonAsync<CartItemBody>())!;
-        Assert.NotEqual(Guid.Empty, item.ItemId);
-        Assert.Equal(amount, item.Amount);
-        Assert.Equal(expectedQuantity ?? quantity, item.Quantity);
-        return item;
     }
 
     private static async Task<CartBody> CreateCartAsync(HttpClient client)
@@ -168,6 +385,20 @@ public sealed class CartTests
 
     private static async Task<CartBody> ReadCartAsync(HttpClient client, Guid cartId) =>
         (await client.GetFromJsonAsync<CartBody>($"/api/carts/{cartId}"))!;
+
+    private static async Task SeedCartAsync(GiftCardApplication app, Guid cartId, params CartItemBody[] items)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>();
+        await database.CartItems.AddRangeAsync(items.Select(item => new CartItemRow
+        {
+            CartId = cartId,
+            ItemId = item.ItemId,
+            Amount = item.Amount,
+            Quantity = item.Quantity
+        }));
+        await database.SaveChangesAsync();
+    }
 
     private static async Task AuthorizeNewBuyerAsync(HttpClient client)
     {

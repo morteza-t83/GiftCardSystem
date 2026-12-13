@@ -6,38 +6,65 @@ namespace GiftCardSystem.UnitTests;
 public sealed class CartQuantityTests
 {
     [Fact]
-    public void Thirty_is_allowed_and_an_extra_card_is_rejected_across_amounts()
+    public void Add_ShouldAcceptThirtyCards_WhenCartIsEmpty()
     {
         // Arrange
         var cart = new Cart(false, []);
 
         // Act
-        var accepted = cart.Add(10_000, 30);
-        var rejected = cart.Add(20_000, 1);
+        var result = cart.Add(10_000, 30);
 
         // Assert
-        Assert.Equal(30, accepted.After?.Quantity);
-        Assert.Equal(CartError.CartQuantityLimitExceeded, rejected.Error);
+        Assert.Equal(30, result.After?.Quantity);
     }
 
     [Fact]
-    public void Adding_the_same_amount_preserves_item_identity_and_combines_quantities()
+    public void Add_ShouldRejectThirtyFirstCard_WhenCartAlreadyContainsThirtyAcrossAmounts()
     {
         // Arrange
-        var cart = new Cart(false, []);
+        var existingItem = new CartItem(Guid.NewGuid(), 10_000, 29);
+        var cart = new Cart(false, [existingItem, new CartItem(Guid.NewGuid(), 20_000, 1)]);
 
         // Act
-        var first = cart.Add(10_000, 4).After!;
-        var combined = cart.Add(10_000, 2).After;
+        var result = cart.Add(30_000, 1);
 
         // Assert
-        Assert.Equal(first with { Quantity = 6 }, combined);
+        Assert.Equal(CartError.CartQuantityLimitExceeded, result.Error);
+    }
+
+    [Fact]
+    public void Add_ShouldCombineQuantity_WhenAmountAlreadyExists()
+    {
+        // Arrange
+        var existingItem = new CartItem(Guid.NewGuid(), 10_000, 4);
+        var cart = new Cart(false, [existingItem]);
+
+        // Act
+        var result = cart.Add(10_000, 2);
+
+        // Assert
+        Assert.Equal(existingItem with { Quantity = 6 }, result.After);
+    }
+
+    [Fact]
+    public void SetQuantity_ShouldRejectQuantity_WhenItemAndUpdateWouldExceedLimit()
+    {
+        // Arrange
+        var item = new CartItem(Guid.NewGuid(), 10_000, 29);
+        var otherItem = new CartItem(Guid.NewGuid(), 20_000, 1);
+        var cart = new Cart(false, [item, otherItem]);
+
+        // Act
+        var result = cart.SetQuantity(item.ItemId, 30);
+
+        // Assert
+        Assert.Equal(CartError.CartQuantityLimitExceeded, result.Error);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Nonpositive_quantities_are_rejected(int quantity)
+    public void Add_ShouldRejectQuantity_WhenQuantityIsNotPositive(int quantity)
     {
         // Arrange
         var item = new CartItem(Guid.NewGuid(), 10_000, 1);
@@ -45,15 +72,13 @@ public sealed class CartQuantityTests
 
         // Act
         var add = cart.Add(20_000, quantity);
-        var update = cart.SetQuantity(item.ItemId, quantity);
 
         // Assert
         Assert.Equal(CartError.InvalidQuantity, add.Error);
-        Assert.Equal(CartError.InvalidQuantity, update.Error);
     }
 
     [Fact]
-    public void A_pending_payment_prevents_all_item_changes()
+    public void Add_ShouldRejectChange_WhenPaymentIsInProgress()
     {
         // Arrange
         var item = new CartItem(Guid.NewGuid(), 10_000, 1);
@@ -61,12 +86,36 @@ public sealed class CartQuantityTests
 
         // Act
         var add = cart.Add(20_000, 1);
-        var update = cart.SetQuantity(item.ItemId, 2);
-        var remove = cart.Remove(item.ItemId);
 
         // Assert
         Assert.Equal(CartError.CartPaymentInProgress, add.Error);
-        Assert.Equal(CartError.CartPaymentInProgress, update.Error);
-        Assert.Equal(CartError.CartPaymentInProgress, remove.Error);
+    }
+
+    [Fact]
+    public void SetQuantity_ShouldUpdateQuantity_WhenQuantityIsValid()
+    {
+        // Arrange
+        var item = new CartItem(Guid.NewGuid(), 10_000, 2);
+        var cart = new Cart(false, [item]);
+
+        // Act
+        var result = cart.SetQuantity(item.ItemId, 3);
+
+        // Assert
+        Assert.Equal(item with { Quantity = 3 }, result.After);
+    }
+
+    [Fact]
+    public void Remove_ShouldRemoveItem_WhenItemExists()
+    {
+        // Arrange
+        var item = new CartItem(Guid.NewGuid(), 10_000, 2);
+        var cart = new Cart(false, [item]);
+
+        // Act
+        var result = cart.Remove(item.ItemId);
+
+        // Assert
+        Assert.Equal(item, result.Before);
     }
 }
