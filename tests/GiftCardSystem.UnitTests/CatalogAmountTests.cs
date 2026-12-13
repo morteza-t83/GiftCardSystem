@@ -14,14 +14,14 @@ public sealed class CatalogAmountTests
     [InlineData(9_000, false)]
     [InlineData(10_001_000, false)]
     [InlineData(10_500, false)]
-    public void Catalog_validates_amounts_against_the_inclusive_range_and_increment(int amountToman, bool valid)
+    public void Catalog_validates_amounts_against_the_inclusive_range_and_increment(int amount, bool valid)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Catalog:MinimumToman"] = "10000",
-            ["Catalog:MaximumToman"] = "10000000",
-            ["Catalog:IncrementToman"] = "1000",
-            ["Catalog:PresetAmountsToman:0"] = "100000"
+            ["Catalog:Minimum"] = "10000",
+            ["Catalog:Maximum"] = "10000000",
+            ["Catalog:Increment"] = "1000",
+            ["Catalog:PresetAmounts:0"] = "100000"
         }).Build();
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
@@ -29,6 +29,6 @@ public sealed class CatalogAmountTests
         using var provider = services.BuildServiceProvider();
 
         var catalog = provider.GetRequiredService<IGiftCardCatalog>();
-        Assert.Equal(valid, catalog.IsValidAmount(amountToman));
+        Assert.Equal(valid, catalog.IsValidAmount(amount));
     }
 }

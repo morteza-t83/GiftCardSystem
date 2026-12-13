@@ -7,6 +7,6 @@ internal sealed class GiftCardCatalog(GiftCardCatalogInfo catalog) : IGiftCardCa
 {
     public GiftCardCatalogInfo Read() => catalog;
 
-    public bool IsValidAmount(int amountToman) =>
-        GiftCardAmountRules.Accepts(catalog, amountToman);
+    public bool IsValidAmount(int amount) =>
+        GiftCardAmountRules.Accepts(catalog, amount);
 }
