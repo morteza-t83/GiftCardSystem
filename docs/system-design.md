@@ -48,7 +48,7 @@ Aggregate roots enforce changes to their members. Separate database tables do no
 | Issued credit | Discount does not reduce a card's face value |
 | Earned points | Floor of the amount actually paid, including fees and after discount, divided by 5,000 |
 
-All monetary amounts are in whole toman; quantities and points are integers. The allowed face-value increments make fees whole toman as well. Calculations must not rely on floating-point approximation.
+Toman is the only monetary unit in the system. Monetary amounts use whole toman, and quantities and points are integers. Monetary identifiers in code, configuration, and contracts must be currency-independent. The allowed face-value increments make fees whole toman as well. Calculations must not rely on floating-point approximation.
 
 Purchasing calculates face-value totals, fees, the discount cap, and the final payable amount. Loyalty calculates the discount corresponding to points and the number of earned points. The workflow layer transfers results rather than executing these formulas.
 

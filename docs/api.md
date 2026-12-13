@@ -83,7 +83,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 - Creating a user, cart, or new Checkout attempt returns 201. Login, reads, quotes, reconcile, issuance, and receipt confirmation return 200. Email updates, quantity updates, and item deletion may return 204 without a body.
 - Adding an item returns 200 with the item and combined quantity, providing one contract for creating a new item and increasing an existing one.
 - If local Checkout commits but the simulator-start response cannot be obtained, return 202 with the Pending attempt details and recovery path for that same attempt. Do not claim rollback or definitive payment failure.
-- JSON monetary amounts are whole toman, with names such as payableAmountToman. Quantities and points are integers. Timestamps are ISO 8601 UTC; identifiers are strings. States are represented as strings.
+- JSON monetary amounts are integers in whole toman and use currency-independent field names such as `payableAmount`. Quantities and points are integers. Timestamps are ISO 8601 UTC; identifiers are strings. States are represented as strings.
 - Read outputs are contract information models, not serialized EF entities or all internal account/user properties.
 
 Example normal Checkout response:
@@ -94,7 +94,7 @@ Example normal Checkout response:
   "paymentAttemptId": "...",
   "orderStatus": "AwaitingPayment",
   "paymentStatus": "Pending",
-  "payableAmountToman": 525000
+  "payableAmount": 525000
 }
 ```
 

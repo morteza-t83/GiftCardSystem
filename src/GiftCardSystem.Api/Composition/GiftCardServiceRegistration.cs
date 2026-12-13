@@ -4,6 +4,7 @@ using GiftCardSystem.Api.Application.Registration;
 using GiftCardSystem.Api.Infrastructure.Authentication;
 using GiftCardSystem.Api.Infrastructure.Notifications;
 using GiftCardSystem.Api.Infrastructure.Transactions;
+using GiftCardSystem.Catalog.Infrastructure;
 using GiftCardSystem.Identity.Infrastructure;
 using GiftCardSystem.Loyalty.Infrastructure;
 using Microsoft.AspNetCore.Authentication.BearerToken;
@@ -20,6 +21,7 @@ internal static class GiftCardServiceRegistration
             ?? throw new InvalidOperationException("Set the GiftCards connection string.")));
         services.AddIdentityModule();
         services.AddLoyaltyModule();
+        services.AddCatalogModule();
 
         services.AddScoped<RegistrationTransaction>();
         services.AddScoped<RegisterUser>();
