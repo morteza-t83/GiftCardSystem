@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using GiftCardSystem.Api.Application.Carts;
 using GiftCardSystem.Api.Endpoints.Common;
 using GiftCardSystem.Purchasing.Contracts;
 
@@ -6,6 +7,9 @@ namespace GiftCardSystem.Api.Endpoints.Carts;
 
 internal static class CartEndpointMappings
 {
+    public static QuoteCartCommand ToCommand(this QuoteCartRequest request, ClaimsPrincipal actor, Guid cartId) =>
+        new(actor.GetUserId(), cartId, request.Points);
+
     public static AddCartItemCommand ToCommand(this AddCartItemRequest request, ClaimsPrincipal actor, Guid cartId) =>
         new(actor.GetUserId(), cartId, request.Amount, request.Quantity);
 
@@ -24,6 +28,7 @@ internal static class CartEndpointMappings
         CartError.InvalidGiftCardAmount => ApiErrors.Result(400, nameof(CartError.InvalidGiftCardAmount), "The Gift Card Amount is invalid."),
         CartError.InvalidQuantity => ApiErrors.Result(400, nameof(CartError.InvalidQuantity), "Quantity must be a positive whole number."),
         CartError.CartQuantityLimitExceeded => ApiErrors.Result(400, nameof(CartError.CartQuantityLimitExceeded), "The total quantity exceeds the cart limit."),
+        CartError.DiscountCapExceeded => ApiErrors.Result(400, nameof(CartError.DiscountCapExceeded), "The Loyalty Discount exceeds 50% of the card total plus fees."),
         _ => throw new ArgumentOutOfRangeException(nameof(error))
     };
 }

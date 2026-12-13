@@ -23,8 +23,17 @@ internal sealed class Carts(PurchasingDbContext database) : ICarts
 
     public async Task<CartInfo?> FindAsync(Guid userId, Guid cartId, CancellationToken cancellationToken)
     {
-        var cart = await ReadOwnedCarts(userId).SingleOrDefaultAsync(cart => cart.CartId == cartId, cancellationToken);
+        var cart = await FindOwnedCartAsync(userId, cartId, cancellationToken);
         return cart is null ? null : ToInfo(cart);
+    }
+
+    public async Task<CartQuoteResult> QuoteAsync(PriceCartCommand command, CancellationToken cancellationToken)
+    {
+        var cart = await FindOwnedCartAsync(command.UserId, command.CartId, cancellationToken);
+        return cart is null
+            ? new(CartError.CartNotFound)
+            : CartPricing.Quote(cart.Items.Select(item => new CartItem(item.ItemId, item.Amount, item.Quantity)),
+                command.Discount);
     }
 
     public Task<CartChangeResult> AddItemAsync(AddCartItemCommand command, Func<int, bool> acceptsAmount,
@@ -105,6 +114,9 @@ internal sealed class Carts(PurchasingDbContext database) : ICarts
 
     private IQueryable<CartRow> ReadOwnedCarts(Guid userId) =>
         database.Carts.AsNoTracking().Where(cart => cart.UserId == userId).Include(cart => cart.Items);
+
+    private Task<CartRow?> FindOwnedCartAsync(Guid userId, Guid cartId, CancellationToken cancellationToken) =>
+        ReadOwnedCarts(userId).SingleOrDefaultAsync(cart => cart.CartId == cartId, cancellationToken);
 
     private static CartInfo ToInfo(CartRow cart) => new(cart.CartId, !cart.PaymentInProgress,
         cart.Items.OrderBy(item => item.Amount).Select(ToInfo).ToArray());

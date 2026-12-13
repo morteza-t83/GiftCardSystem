@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,6 +10,104 @@ namespace GiftCardSystem.IntegrationTests;
 [Collection("PostgreSQL")]
 public sealed class CartTests
 {
+    [Fact]
+    public async Task Quote_ShouldReturnWholeTomanAmounts_WhenNoPointsAreChosen()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+        await SeedCartAsync(app, cart.CartId,
+            new CartItemBody(Guid.NewGuid(), 10_000, 2),
+            new CartItemBody(Guid.NewGuid(), 11_000, 3));
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/quote", new { points = 0 });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new QuoteBody(53_000, 2_650, 0, 55_650), await response.Content.ReadFromJsonAsync<QuoteBody>());
+    }
+
+    [Fact]
+    public async Task Quote_ShouldApplyDiscount_WhenFiftyTwoPointsAreChosenForTenThousandToman()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+        await SeedCartAsync(app, cart.CartId, new CartItemBody(Guid.NewGuid(), 10_000, 1));
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/quote", new { points = 52 });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new QuoteBody(10_000, 500, 5_200, 5_300), await response.Content.ReadFromJsonAsync<QuoteBody>());
+    }
+
+    [Theory]
+    [InlineData(53)]
+    [InlineData(int.MaxValue)]
+    public async Task Quote_ShouldReturnDiscountCapExceeded_WhenDiscountIsOverTheCap(int points)
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+        await SeedCartAsync(app, cart.CartId, new CartItemBody(Guid.NewGuid(), 10_000, 1));
+
+        // Act
+        using var response = await client.PostAsJsonAsync($"/api/carts/{cart.CartId}/quote", new { points });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "DiscountCapExceeded");
+    }
+
+    [Theory]
+    [InlineData("""{"points":-1}""", "InvalidPointCount")]
+    [InlineData("""{"points":1.5}""", "InvalidRequest")]
+    [InlineData("""{"points":"1"}""", "InvalidRequest")]
+    [InlineData("""{"points":null}""", "InvalidRequest")]
+    [InlineData("""{"points":2147483648}""", "InvalidRequest")]
+    [InlineData("{}", "InvalidRequest")]
+    public async Task Quote_ShouldReturnBadRequest_WhenPointCountIsInvalid(string body, string errorCode)
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var client = app.CreateClient();
+        await AuthorizeNewBuyerAsync(client);
+        var cart = await CreateCartAsync(client);
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+
+        // Act
+        using var response = await client.PostAsync($"/api/carts/{cart.CartId}/quote", content);
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, errorCode);
+    }
+
+    [Fact]
+    public async Task Quote_ShouldReturnNotFound_WhenAnotherBuyerOwnsCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var owner = app.CreateClient();
+        using var foreign = app.CreateClient();
+        await AuthorizeNewBuyerAsync(owner);
+        await AuthorizeNewBuyerAsync(foreign);
+        var cart = await CreateCartAsync(owner);
+
+        // Act
+        using var response = await foreign.PostAsJsonAsync($"/api/carts/{cart.CartId}/quote", new { points = 53 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
+    }
+
     [Fact]
     public async Task CreateCart_ShouldCreateOwnedCart_WhenBuyerIsAuthenticated()
     {
@@ -413,5 +512,6 @@ public sealed class CartTests
 
     private sealed record CartBody(Guid CartId, bool CanEdit, CartItemBody[] Items);
     private sealed record CartItemBody(Guid ItemId, int Amount, int Quantity);
+    private sealed record QuoteBody(long CardTotal, long Fee, long Discount, long PayableAmount);
     private sealed record TokenBody(string AccessToken);
 }

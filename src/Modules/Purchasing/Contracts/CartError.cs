@@ -7,5 +7,6 @@ public enum CartError
     CartPaymentInProgress,
     InvalidGiftCardAmount,
     InvalidQuantity,
-    CartQuantityLimitExceeded
+    CartQuantityLimitExceeded,
+    DiscountCapExceeded
 }

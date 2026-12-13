@@ -7,6 +7,8 @@ namespace GiftCardSystem.Loyalty.Application;
 
 internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccounts
 {
+    public long ConvertPointsToDiscount(int points) => LoyaltyPoint.ToDiscount(points);
+
     public async Task CreateAsync(Guid userId, CancellationToken cancellationToken)
     {
         var account = new LoyaltyAccount(userId);

@@ -29,6 +29,7 @@ internal static class GiftCardServiceRegistration
         services.AddScoped<RegistrationTransaction>();
         services.AddScoped<RegisterUser>();
         services.AddScoped<AddCartItem>();
+        services.AddScoped<QuoteCart>();
         services.AddScoped<NotifyOrderReady>();
         services.AddSingleton<IOrderReadinessNotifier, DevelopmentOrderReadinessNotifier>();
 
