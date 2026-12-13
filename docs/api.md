@@ -50,7 +50,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 | GET /api/orders/{orderId} | Order identifier | Fixed items/amounts, order state, payment information, issued cards for the owner |
 | GET /api/payment-attempts/{attemptId} | Attempt identifier | That attempt's local state and amount; no mutation or implicit reconciliation |
 | POST /api/payment-attempts/{attemptId}/reconcile | Attempt identifier | Recover start if necessary; query/apply outcome; immediately try issuance after successful local payment recording |
-| POST /api/simulation/payment-attempts/{attemptId}/result | Succeeded or Failed | Record only the simulator outcome, without local purchase effects |
+| POST /api/simulation/payment-attempts/{attemptId}/result | `{"outcome":"Succeeded"}` or `{"outcome":"Failed"}` | 200 with `paymentAttemptId` and the selected `paymentStatus`. Only the simulator outcome is recorded. |
 | POST /api/orders/{orderId}/issuance | Order identifier | Retry issuance; return the existing collection if already issued |
 | POST /api/orders/{orderId}/receipt-confirmation | Order identifier | Confirm receipt, award points once, and complete order |
 | GET /api/me/loyalty | None | Balance, reserved points, available points |
@@ -61,6 +61,8 @@ Actor UserId is not an input to user operations; it comes from authentication.
 - After checking cart ownership and the discount cap, a quote returns 400 with `InsufficientPoints` when the requested point count exceeds the balance minus reserved points.
 - Change an item's amount by removing it and adding the new amount. No separate amount-edit operation or pre-payment order-creation API is required.
 - A terminal simulator outcome is not reset. Repeating the same outcome is ineffective; requesting the opposite terminal outcome is a conflict.
+- Selecting Pending returns 400 with `InvalidPaymentOutcome`. Selecting the opposite terminal outcome returns 409 with `PaymentOutcomeConflict`. A missing or foreign-owned attempt returns 404 with `PaymentAttemptNotFound` on both payment endpoints.
+- The payment recording response includes `paymentAttemptId`, `orderId`, `amount`, `paymentStatus`, and `orderStatus`.
 - Card codes are returned only in authorized order-detail and issuance outputs. They are never part of a route or link.
 
 ## Example interaction

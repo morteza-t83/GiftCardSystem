@@ -62,6 +62,54 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         return orders.Select(ToInfo).ToArray();
     }
 
+    public async Task<OrderInfo> LockForPaymentAsync(Guid userId, OrderInfo order, CancellationToken cancellationToken)
+    {
+        if (database.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Locking a purchase requires the payment outcome transaction.");
+        }
+
+        if (await database.LockCartAsync(userId, order.CartId, cancellationToken) is null)
+        {
+            throw new InvalidOperationException("The payment's originating cart was not found.");
+        }
+
+        var matches = await database.Orders.FromSql($"""
+            SELECT * FROM purchasing."Orders"
+            WHERE "OrderId" = {order.OrderId} AND "CartId" = {order.CartId} AND "UserId" = {userId}
+            FOR UPDATE
+            """).AsNoTracking().ToListAsync(cancellationToken);
+        return order with { Status = matches.Single().Status };
+    }
+
+    public async Task<OrderStatus> ApplyPaymentOutcomeAsync(
+        OrderInfo order, bool succeeded, CancellationToken cancellationToken)
+    {
+        if (database.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Applying a payment outcome requires a transaction.");
+        }
+
+        var status = Order.ApplyPaymentOutcome(order.Status, succeeded);
+        var unlocked = await database.Carts.Where(row => row.CartId == order.CartId && row.PaymentInProgress)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, false), cancellationToken);
+        if (unlocked != 1)
+        {
+            throw new InvalidOperationException("The originating cart has no payment in progress.");
+        }
+
+        if (status == order.Status)
+        {
+            return status;
+        }
+
+        await database.Orders.Where(row => row.OrderId == order.OrderId)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
+        // Checkout snapshots every cart item and blocks edits until this outcome commits.
+        await database.CartItems.Where(row => row.CartId == order.CartId).ExecuteDeleteAsync(cancellationToken);
+        return status;
+    }
+
     private IQueryable<OrderRow> ReadOwnedOrders(Guid userId) =>
         database.Orders.AsNoTracking().Where(row => row.UserId == userId).Include(row => row.Items);
 

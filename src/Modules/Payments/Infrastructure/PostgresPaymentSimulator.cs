@@ -26,25 +26,10 @@ internal sealed class PostgresPaymentSimulator(NpgsqlDataSource dataSource) : IP
             }
 
             // A second statement sees the committed winner even when the insert waited on a concurrent start.
-            SimulatedPayment payment;
-            await using (var select = new NpgsqlCommand("""
-                SELECT "Amount", "Status" FROM payments."SimulatedPayments" WHERE "PaymentAttemptId" = $1
-                """, connection, transaction))
+            var payment = await ReadAsync(connection, transaction, command.PaymentAttemptId, cancellationToken);
+            if (payment.Amount != command.Amount)
             {
-                select.Parameters.Add(new() { Value = command.PaymentAttemptId });
-                await using var reader = await select.ExecuteReaderAsync(cancellationToken);
-                if (!await reader.ReadAsync(cancellationToken))
-                {
-                    throw new InvalidOperationException("The simulator payment could not be found after insert.");
-                }
-
-                var amount = reader.GetInt64(0);
-                if (amount != command.Amount)
-                {
-                    throw new InvalidOperationException("The simulator payment already has a different amount.");
-                }
-
-                payment = new(command.PaymentAttemptId, amount, (PaymentStatus)reader.GetInt32(1));
+                throw new InvalidOperationException("The simulator payment already has a different amount.");
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -58,5 +43,44 @@ internal sealed class PostgresPaymentSimulator(NpgsqlDataSource dataSource) : IP
         {
             throw new PaymentStartUnavailableException(error);
         }
+    }
+
+    public async Task<SimulatedOutcomeSelection> SelectOutcomeAsync(
+        Guid attemptId, PaymentStatus outcome, CancellationToken cancellationToken)
+    {
+        if (outcome is not (PaymentStatus.Succeeded or PaymentStatus.Failed))
+        {
+            throw new ArgumentOutOfRangeException(nameof(outcome));
+        }
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await using var update = new NpgsqlCommand("""
+            UPDATE payments."SimulatedPayments" SET "Status" = $2
+            WHERE "PaymentAttemptId" = $1 AND "Status" = $3
+            """, connection, transaction);
+        update.Parameters.Add(new() { Value = attemptId });
+        update.Parameters.Add(new() { Value = (int)outcome });
+        update.Parameters.Add(new() { Value = (int)PaymentStatus.Pending });
+        await update.ExecuteNonQueryAsync(cancellationToken);
+        var payment = await ReadAsync(connection, transaction, attemptId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(payment, Conflicts: payment.Status != outcome);
+    }
+
+    private static async Task<SimulatedPayment> ReadAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid attemptId, CancellationToken cancellationToken)
+    {
+        await using var select = new NpgsqlCommand("""
+            SELECT "Amount", "Status" FROM payments."SimulatedPayments" WHERE "PaymentAttemptId" = $1
+            """, connection, transaction);
+        select.Parameters.Add(new() { Value = attemptId });
+        await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            throw new InvalidOperationException("The simulator payment was not found.");
+        }
+
+        return new(attemptId, reader.GetInt64(0), (PaymentStatus)reader.GetInt32(1));
     }
 }

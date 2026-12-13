@@ -35,11 +35,12 @@ internal static class GiftCardServiceRegistration
         services.AddPurchasingModule();
         services.AddPaymentsModule();
 
-        services.AddScoped<CheckoutTransaction>();
+        services.AddScoped<PurchaseTransaction>();
         services.AddScoped<StartCheckout>();
         services.AddScoped<TrackOrders>();
         services.AddScoped<RecoverPaymentStart>();
         services.AddScoped<ReconcilePaymentAttempt>();
+        services.AddScoped<SelectPaymentOutcome>();
 
         services.AddScoped<RegistrationTransaction>();
         services.AddScoped<RegisterUser>();

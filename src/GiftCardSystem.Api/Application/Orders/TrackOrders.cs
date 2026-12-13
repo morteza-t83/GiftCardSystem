@@ -19,11 +19,25 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts)
         return order is null ? null : new(order, await attempts.ListAsync([orderId], cancellationToken));
     }
 
-    public async Task<PaymentAttemptInfo?> FindAttemptAsync(Guid userId, Guid attemptId, CancellationToken cancellationToken)
+    public async Task<PaymentAttemptInfo?> FindAttemptAsync(Guid userId, Guid attemptId, CancellationToken cancellationToken) =>
+        (await FindAttemptWithOrderAsync(userId, attemptId, cancellationToken))?.Attempt;
+
+    public async Task<(OrderInfo Order, PaymentAttemptInfo Attempt)?> FindAttemptWithOrderAsync(
+        Guid userId, Guid attemptId, CancellationToken cancellationToken)
     {
         var attempt = await attempts.FindAsync(attemptId, cancellationToken);
-        return attempt is not null && await orders.FindAsync(userId, attempt.OrderId, cancellationToken) is not null
-            ? attempt
-            : null;
+        if (attempt is null || await orders.FindAsync(userId, attempt.OrderId, cancellationToken) is not { } order)
+        {
+            return null;
+        }
+
+        if (attempt.Status == PaymentStatus.Pending && order.Status != OrderStatus.AwaitingPayment)
+        {
+            // Reconciliation can commit between the attempt and order reads.
+            attempt = await attempts.FindAsync(attemptId, cancellationToken)
+                ?? throw new InvalidOperationException("The payment attempt was lost while reading the order.");
+        }
+
+        return (order, attempt);
     }
 }

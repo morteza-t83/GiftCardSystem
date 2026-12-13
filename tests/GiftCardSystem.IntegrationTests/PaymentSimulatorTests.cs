@@ -1,4 +1,3 @@
-using System.Data.Common;
 using GiftCardSystem.Payments.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,22 +48,7 @@ public sealed class PaymentSimulatorTests
         {
             var simulator = app.Services.GetRequiredService<IPaymentSimulator>();
             await simulator.StartAsync(command, default);
-            await using var scope = app.Services.CreateAsyncScope();
-            var connection = scope.ServiceProvider.GetRequiredService<DbConnection>();
-            await connection.OpenAsync();
-            await using var chooseOutcome = connection.CreateCommand();
-            chooseOutcome.CommandText = """
-                UPDATE payments."SimulatedPayments" SET "Status" = @status WHERE "PaymentAttemptId" = @attemptId
-                """;
-            var status = chooseOutcome.CreateParameter();
-            status.ParameterName = "status";
-            status.Value = (int)PaymentStatus.Succeeded;
-            chooseOutcome.Parameters.Add(status);
-            var parameter = chooseOutcome.CreateParameter();
-            parameter.ParameterName = "attemptId";
-            parameter.Value = command.PaymentAttemptId;
-            chooseOutcome.Parameters.Add(parameter);
-            Assert.Equal(1, await chooseOutcome.ExecuteNonQueryAsync());
+            await simulator.SelectOutcomeAsync(command.PaymentAttemptId, PaymentStatus.Succeeded, default);
         }
         using var restarted = new GiftCardApplication();
         var restartedSimulator = restarted.Services.GetRequiredService<IPaymentSimulator>();

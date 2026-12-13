@@ -17,4 +17,8 @@ internal sealed class FailAfterSavingPaymentAttempt(IPaymentAttempts attempts) :
 
     public Task<IReadOnlyList<PaymentAttemptInfo>> ListAsync(Guid[] orderIds, CancellationToken cancellationToken) =>
         attempts.ListAsync(orderIds, cancellationToken);
+
+    public Task<(PaymentAttemptInfo Attempt, bool Applied)> ApplyOutcomeAsync(
+        PaymentAttemptInfo attempt, PaymentStatus outcome, CancellationToken cancellationToken) =>
+        attempts.ApplyOutcomeAsync(attempt, outcome, cancellationToken);
 }
