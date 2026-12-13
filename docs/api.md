@@ -2,7 +2,7 @@
 
 Status: Finalized and approved.
 
-References: [system design](system-design.md), [use cases](use-cases.md), and [module contracts](module-contracts.md). Implementation has not started.
+References: [system design](system-design.md), [use cases](use-cases.md), and [module contracts](module-contracts.md).
 
 ## Authentication and ownership
 
@@ -16,10 +16,10 @@ References: [system design](system-design.md), [use cases](use-cases.md), and [m
 
 | HTTP status | Meaning |
 | --- | --- |
-| 400 | Invalid input, including an out-of-range amount, invalid quantity, or discount above the cap |
+| 400 | Invalid input, including an out-of-range amount, invalid quantity, discount above the cap, or insufficient available points for a quote |
 | 401 | Missing/invalid token, expired token, or incorrect username/password |
 | 404 | Resource does not exist or is not owned by the user |
-| 409 | Conflict with current state, including editing a cart during payment, insufficient points, or an invalid transition |
+| 409 | Conflict with current state, including editing a cart during payment, insufficient available points at Checkout, or an invalid transition |
 | 500 | Unexpected error without exposing internal details |
 
 - Every error has a stable code, such as InsufficientPoints, and a readable message. Tests depend on codes rather than message wording.
@@ -57,6 +57,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 
 - All user resources, including the simulator endpoint, require authentication and ownership checks. Only catalog, registration, and login are public.
 - A quote checks the buyer's current available points without reserving them. Checkout rechecks state and available points under the approved locks.
+- Item additions and quantity updates require a positive whole quantity. Request validation runs before the cart or item lookup.
 - Quote and Checkout return 400 with `DiscountCapExceeded` when the selected discount exceeds 50% of the card total plus fees.
 - After checking cart ownership and the discount cap, a quote returns 400 with `InsufficientPoints` when the requested point count exceeds the balance minus reserved points. Checkout returns 409 with the same code when the available points cannot cover the requested reservation.
 - Change an item's amount by removing it and adding the new amount. No separate amount-edit operation or pre-payment order-creation API is required.
@@ -99,7 +100,8 @@ Example normal Checkout response:
   "paymentAttemptId": "...",
   "orderStatus": "AwaitingPayment",
   "paymentStatus": "Pending",
-  "payableAmount": 525000
+  "payableAmount": 525000,
+  "recoveryPath": "/api/payment-attempts/{attemptId}/reconcile"
 }
 ```
 
@@ -110,6 +112,7 @@ Example reconcile response after successful local recording and issuance:
   "orderId": "...",
   "paymentAttemptId": "...",
   "paymentStatus": "Succeeded",
+  "amount": 525000,
   "orderStatus": "AwaitingReceiptConfirmation",
   "cardsIssued": true,
   "canRetryIssuance": false
@@ -125,7 +128,7 @@ A successful receipt confirmation returns the Order identifier, completed state,
   "orderId": "...",
   "orderStatus": "Completed",
   "confirmedAt": "2026-12-13T10:00:00Z",
-  "awardedPoints": 4
+  "awardedPoints": 105
 }
 ```
 

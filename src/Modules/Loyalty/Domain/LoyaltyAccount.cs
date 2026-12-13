@@ -7,32 +7,39 @@ internal sealed class LoyaltyAccount(Guid userId, int balance = 0, int reservedP
     public int ReservedPoints { get; private set; } = reservedPoints;
     public int AvailablePoints => Balance - ReservedPoints;
 
-    public bool TryReserve(int points)
+    public PointReservation? TryReserve(Guid paymentAttemptId, int points)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(points);
         if (points > AvailablePoints)
         {
-            return false;
+            return null;
         }
 
         ReservedPoints += points;
-        return true;
+        return new(paymentAttemptId, points, PointReservationStatus.Reserved);
     }
 
-    public PointReservationStatus Settle(int points, PointReservationStatus status, bool succeeded)
+    public PointReservation Settle(PointReservation reservation, bool succeeded)
     {
-        if (status != PointReservationStatus.Reserved)
+        if (reservation.Status != PointReservationStatus.Reserved)
         {
-            return status;
+            return reservation;
         }
 
-        ReservedPoints -= points;
+        if (reservation.Points <= 0 || reservation.Points > ReservedPoints)
+        {
+            throw new InvalidOperationException("The reservation must be covered by the account's reserved points.");
+        }
+
+        ReservedPoints -= reservation.Points;
         if (succeeded)
         {
-            Balance -= points;
-            return PointReservationStatus.Consumed;
+            Balance -= reservation.Points;
         }
 
-        return PointReservationStatus.Released;
+        return reservation with { Status = succeeded ? PointReservationStatus.Consumed : PointReservationStatus.Released };
     }
+
+    public void AwardPurchasePoints(long paidAmount) =>
+        Balance = checked(Balance + LoyaltyPoint.ForPurchase(paidAmount));
 }

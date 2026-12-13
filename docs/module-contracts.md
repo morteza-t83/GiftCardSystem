@@ -75,7 +75,7 @@ Catalog reads configuration. It has no administration panel, aggregate, or DbCon
 | Operation | Required information | Responsibility |
 | --- | --- | --- |
 | Create/read the user's carts | Valid identity; CartId for reading | Ownership and cart information |
-| Change items | Cart, valid amount, quantity or item | Lock cart; check ownership, no payment in progress, positive quantity, and total limit of 30 |
+| Change items | Cart, quantity or item, and Catalog's amount validation result for additions | Lock cart; check ownership, no payment in progress, positive quantity, and total limit of 30 |
 | Quote price | Cart and monetary discount corresponding to points, supplied by Loyalty | Card totals, fee, discount-cap validation, and final price; no reservation or order creation |
 | Prepare Checkout | Protected cart, chosen point count, Loyalty's corresponding discount | Create/reuse order, replace a prior unpaid order when allowed, and return a fixed payable-order snapshot |
 | Read owned order | Valid identity and OrderId | Ownership and fixed order details/state |
@@ -116,7 +116,7 @@ Catalog reads configuration. It has no administration panel, aggregate, or DbCon
 | Award confirmed purchase points | User and the confirmed order's actual paid amount | Calculate floor of paid amount divided by 5,000; add points under the account lock |
 
 - The 50% discount cap and final order price are not Loyalty rules.
-- Available points equal balance minus active reservations. Consumption decreases balance and reserved points; release only removes the reservation.
+- Available points equal balance minus active reservations. Consumption decreases balance and reserved points. Release decreases reserved points, restores availability, and retains the reservation's terminal state for replay.
 - Award points during new receipt confirmation. A repeated confirmation returns the existing result before another award call. Confirmation, award, and order completion are one transaction.
 - Point count and paid amount come from valid owning-module information. No public API directly adds points.
 
@@ -125,7 +125,7 @@ Catalog reads configuration. It has no administration panel, aggregate, or DbCon
 | Operation | Input | Output and rule |
 | --- | --- | --- |
 | Read collection | OrderId whose ownership Purchasing has verified | Collection and cards for the owner |
-| Issue | Authorized paid order and its fixed items, under the order lock | One collection with all cards, or the existing collection; no partial result |
+| Issue | Authorized paid order and its fixed items, under the order lock | The complete new or existing collection, with an indicator of whether it was created by this call |
 | Confirm receipt | User-owned order, under its lock | New confirmation or the previous result; indicate whether confirmation is new so the workflow can continue |
 | Determine validity | Stored issue/expiration times and controllable current time | Active before the boundary, Expired at or after it |
 

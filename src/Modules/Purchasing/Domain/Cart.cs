@@ -4,22 +4,32 @@ namespace GiftCardSystem.Purchasing.Domain;
 
 internal sealed class Cart(bool paymentInProgress, IEnumerable<CartItem> items)
 {
-    private const int MaximumQuantity = 30;
+    internal const int MaximumQuantity = 30;
     private readonly Dictionary<Guid, CartItem> itemsById = items.ToDictionary(item => item.ItemId);
 
-    public CartQuoteResult QuoteCheckout(long discount)
+    public bool PaymentInProgress { get; private set; } = paymentInProgress;
+
+    public CartQuoteResult BeginCheckout(long discount)
     {
-        if (paymentInProgress)
+        if (PaymentInProgress)
         {
             return new(CartError.CartPaymentInProgress);
         }
 
-        return itemsById.Count == 0 ? new(CartError.CartEmpty) : CartPricing.Quote(itemsById.Values, discount);
+        var result = itemsById.Count == 0
+            ? new CartQuoteResult(CartError.CartEmpty)
+            : CartPricing.Quote(itemsById.Values, discount);
+        if (result.Quote is not null)
+        {
+            PaymentInProgress = true;
+        }
+
+        return result;
     }
 
     public CartItemChange Add(int amount, int quantity)
     {
-        if (paymentInProgress)
+        if (PaymentInProgress)
         {
             return new(CartError.CartPaymentInProgress);
         }
@@ -40,7 +50,7 @@ internal sealed class Cart(bool paymentInProgress, IEnumerable<CartItem> items)
 
     public CartItemChange SetQuantity(Guid itemId, int quantity)
     {
-        if (paymentInProgress)
+        if (PaymentInProgress)
         {
             return new(CartError.CartPaymentInProgress);
         }
@@ -63,7 +73,7 @@ internal sealed class Cart(bool paymentInProgress, IEnumerable<CartItem> items)
 
     public CartItemChange Remove(Guid itemId)
     {
-        if (paymentInProgress)
+        if (PaymentInProgress)
         {
             return new(CartError.CartPaymentInProgress);
         }

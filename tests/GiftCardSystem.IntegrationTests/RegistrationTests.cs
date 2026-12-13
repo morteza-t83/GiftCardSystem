@@ -13,15 +13,16 @@ public sealed class RegistrationTests
     private const string Password = "Example!Password123";
 
     [Fact]
-    public async Task Register_ShouldReturnError_WhenLoyaltySaveFails()
+    public async Task Register_ShouldRollBackBothAccounts_WhenFailureFollowsTheLoyaltySave()
     {
         // Arrange
+        Guid? savedUserId = null;
         using var app = new GiftCardApplication(services =>
         {
             var implementation = services.Single(service => service.ServiceType == typeof(ILoyaltyAccounts));
             services.Replace(ServiceDescriptor.Scoped<ILoyaltyAccounts>(provider => new FailAfterSavingLoyalty(
                 (ILoyaltyAccounts)ActivatorUtilities.CreateInstance(provider, implementation.ImplementationType!),
-                _ => { })));
+                userId => savedUserId = userId)));
         });
         using var client = app.CreateClient();
         var username = $"buyer-{Guid.NewGuid():N}";
@@ -31,6 +32,12 @@ public sealed class RegistrationTests
 
         // Assert
         await HttpAssertions.ErrorAsync(response, HttpStatusCode.InternalServerError, "UnexpectedError");
+        var userId = Assert.IsType<Guid>(savedUserId);
+        await using var scope = app.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<IUserAccounts>();
+        var loyalty = scope.ServiceProvider.GetRequiredService<ILoyaltyAccounts>();
+        Assert.Null(await users.FindAsync(userId));
+        Assert.Null(await loyalty.FindAsync(userId, CancellationToken.None));
     }
 
     [Fact]

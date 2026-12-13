@@ -18,16 +18,15 @@ internal sealed class IssueOrderGiftCards(
                 return null;
             }
 
-            var existing = await issuances.FindAsync(orderId, cancellationToken);
-            if (existing is not null || order.Status != OrderStatus.Paid)
+            if (order.Status != OrderStatus.Paid)
             {
-                return new(order.Status, existing);
+                return new(order.Status, await issuances.FindAsync(orderId, cancellationToken));
             }
 
             var items = order.Items.Select(item => new PurchasedCardItem(item.Amount, item.Quantity)).ToArray();
             var issuance = await issuances.IssueAsync(orderId, items, cancellationToken);
-            var status = await orders.RecordIssuanceAsync(order, cancellationToken);
-            return new(status, issuance, Created: true);
+            var status = issuance.Created ? await orders.RecordIssuanceAsync(order, cancellationToken) : order.Status;
+            return new(status, issuance.Issuance, issuance.Created);
         }, cancellationToken);
 
         if (result?.Created == true)

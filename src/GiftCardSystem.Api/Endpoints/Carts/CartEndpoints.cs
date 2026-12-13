@@ -23,8 +23,10 @@ internal static class CartEndpoints
             .ValidateRequest<QuoteCartRequest>(QuoteCartRequestValidator.Validate)
             .Produces<CartQuoteInfo>(200).ProducesErrors(400, 401, 404, 415, 500);
         carts.MapPost("/{cartId:guid}/items", AddItemAsync)
+            .ValidateRequest<AddCartItemRequest>(CartItemRequestValidators.ValidateAdd)
             .Produces<CartItemInfo>(200).ProducesErrors(400, 401, 404, 409, 415, 500);
         carts.MapPut("/{cartId:guid}/items/{itemId:guid}", SetItemQuantityAsync)
+            .ValidateRequest<SetCartItemQuantityRequest>(CartItemRequestValidators.ValidateSetQuantity)
             .Produces(204).ProducesErrors(400, 401, 404, 409, 415, 500);
         carts.MapDelete("/{cartId:guid}/items/{itemId:guid}", RemoveItemAsync)
             .Produces(204).ProducesErrors(401, 404, 409, 500);

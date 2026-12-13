@@ -1,6 +1,6 @@
 # Testing Strategy
 
-Status: Finalized and approved. No tests have been written or executed yet.
+Status: Finalized and approved.
 
 References: [system design](system-design.md), [use cases](use-cases.md), [module contracts](module-contracts.md), and [API](api.md).
 
@@ -71,4 +71,4 @@ For every operation below, verify both successful commit and a failure after som
 
 ## Scope of verification
 
-Tests verify the approved behavior of this project. This strategy does not add product capabilities or infrastructure requirements. Actual test implementation and execution belong to the implementation phase.
+The scenarios above verify the approved project behavior. See the [README](../README.md#test) for test setup and execution.

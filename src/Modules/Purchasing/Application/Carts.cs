@@ -36,9 +36,9 @@ internal sealed class Carts(PurchasingDbContext database) : ICarts
                 command.Discount);
     }
 
-    public Task<CartChangeResult> AddItemAsync(AddCartItemCommand command, Func<int, bool> acceptsAmount,
+    public Task<CartChangeResult> AddItemAsync(AddCartItemCommand command, bool isValidAmount,
         CancellationToken cancellationToken) =>
-        ChangeAsync(command.UserId, command.CartId, cart => acceptsAmount(command.Amount)
+        ChangeAsync(command.UserId, command.CartId, cart => isValidAmount
             ? cart.Add(command.Amount, command.Quantity)
             : new(CartError.InvalidGiftCardAmount), cancellationToken);
 

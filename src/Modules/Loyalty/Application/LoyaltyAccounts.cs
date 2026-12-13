@@ -19,7 +19,8 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
     public async Task<bool> TryReserveAsync(ReservePointsCommand command, CancellationToken cancellationToken)
     {
         var account = await LockAccountAsync(command.UserId, cancellationToken);
-        if (!account.TryReserve(command.Points))
+        var reservation = account.TryReserve(command.PaymentAttemptId, command.Points);
+        if (reservation is null)
         {
             return false;
         }
@@ -27,8 +28,8 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
         await database.Accounts.Where(row => row.UserId == account.UserId)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.ReservedPoints,
                 account.ReservedPoints), cancellationToken);
-        database.PointReservations.Add(new(command.PaymentAttemptId, account.UserId, command.Points,
-            PointReservationStatus.Reserved));
+        database.PointReservations.Add(new(reservation.PaymentAttemptId, account.UserId, reservation.Points,
+            reservation.Status));
         await database.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -38,14 +39,15 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
         var account = await LockAccountAsync(command.UserId, cancellationToken);
         var reservations = database.PointReservations.Where(row =>
             row.PaymentAttemptId == command.PaymentAttemptId && row.UserId == account.UserId);
-        var reservation = await reservations.AsNoTracking().SingleAsync(cancellationToken);
-        var status = account.Settle(reservation.Points, reservation.Status, command.Succeeded);
-        if (status == reservation.Status)
+        var persisted = await reservations.AsNoTracking().SingleAsync(cancellationToken);
+        var reservation = account.Settle(new(persisted.PaymentAttemptId, persisted.Points, persisted.Status), command.Succeeded);
+        if (reservation.Status == persisted.Status)
         {
             return;
         }
 
-        await reservations.ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
+        await reservations.ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, reservation.Status),
+            cancellationToken);
         await database.Accounts.Where(row => row.UserId == account.UserId)
             .ExecuteUpdateAsync(update => update
                 .SetProperty(row => row.ReservedPoints, account.ReservedPoints)
@@ -56,19 +58,10 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
 
     public async Task AwardPurchasePointsAsync(Guid userId, long paidAmount, CancellationToken cancellationToken)
     {
-        if (database.Database.CurrentTransaction is null)
-        {
-            throw new InvalidOperationException("Awarding purchase points requires a receipt confirmation transaction.");
-        }
-
-        var points = CalculatePurchasePoints(paidAmount);
-        var updated = await database.Accounts.Where(account => account.UserId == userId)
-            .ExecuteUpdateAsync(update => update.SetProperty(account => account.Balance,
-                account => account.Balance + points), cancellationToken);
-        if (updated != 1)
-        {
-            throw new InvalidOperationException("The buyer has no Loyalty Account.");
-        }
+        var account = await LockAccountAsync(userId, cancellationToken);
+        account.AwardPurchasePoints(paidAmount);
+        await database.Accounts.Where(row => row.UserId == account.UserId)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Balance, account.Balance), cancellationToken);
     }
 
     public async Task CreateAsync(Guid userId, CancellationToken cancellationToken)
@@ -82,7 +75,7 @@ internal sealed class LoyaltyAccounts(LoyaltyDbContext database) : ILoyaltyAccou
     {
         if (database.Database.CurrentTransaction is null)
         {
-            throw new InvalidOperationException("Changing a point reservation requires a purchase transaction.");
+            throw new InvalidOperationException("Changing a Loyalty Account requires a transaction.");
         }
 
         var matches = await database.Accounts.FromSql($"""

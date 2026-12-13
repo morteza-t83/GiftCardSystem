@@ -1,8 +1,12 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using GiftCardSystem.GiftCards.Contracts;
+using GiftCardSystem.Identity.Contracts;
 using GiftCardSystem.Payments.Contracts;
+using GiftCardSystem.Purchasing.Contracts;
 using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -361,6 +365,43 @@ public sealed partial class PaymentOutcomeTests
 
         var attempt = await buyer.GetFromJsonAsync<JsonElement>($"/api/payment-attempts/{attemptId}");
         Assert.Equal("Succeeded", attempt.GetProperty("paymentStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Issue_ShouldReturnExistingCollection_WhenCalledThroughTheModuleContract()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var (_, orderId, attemptId) = await StartPurchaseAsync(buyer);
+        using var selected = await SelectAsync(buyer, attemptId, "Succeeded");
+        selected.EnsureSuccessStatusCode();
+        using var reconciled = await ReconcileAsync(buyer, attemptId);
+        reconciled.EnsureSuccessStatusCode();
+        var user = (await buyer.GetFromJsonAsync<UserInfo>("/api/me"))!;
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var connection = services.GetRequiredService<DbConnection>();
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var purchasing = await services.GetRequiredService<PurchasingDatabase>()
+            .EnlistAsync(transaction, CancellationToken.None);
+        await using var giftCards = await services.GetRequiredService<GiftCardsDatabase>()
+            .EnlistAsync(transaction, CancellationToken.None);
+        var order = (await services.GetRequiredService<IOrders>()
+            .LockOwnedAsync(user.UserId, orderId, CancellationToken.None))!;
+        var items = order.Items.Select(item => new PurchasedCardItem(item.Amount, item.Quantity)).ToArray();
+        var issuances = services.GetRequiredService<IGiftCardIssuances>();
+        var original = (await issuances.FindAsync(orderId, CancellationToken.None))!;
+
+        // Act
+        var replay = await issuances.IssueAsync(orderId, items, CancellationToken.None);
+
+        // Assert
+        Assert.False(replay.Created);
+        Assert.Equal(orderId, replay.Issuance.OrderId);
+        Assert.Equal(original.Cards.ToArray(), replay.Issuance.Cards.ToArray());
     }
 
     [Fact]

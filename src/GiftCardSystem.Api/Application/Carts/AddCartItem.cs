@@ -6,5 +6,5 @@ namespace GiftCardSystem.Api.Application.Carts;
 internal sealed class AddCartItem(IGiftCardCatalog catalog, ICarts carts)
 {
     public Task<CartChangeResult> ExecuteAsync(AddCartItemCommand command, CancellationToken cancellationToken) =>
-        carts.AddItemAsync(command, catalog.IsValidAmount, cancellationToken);
+        carts.AddItemAsync(command, catalog.IsValidAmount(command.Amount), cancellationToken);
 }
