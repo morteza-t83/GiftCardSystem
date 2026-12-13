@@ -15,12 +15,15 @@ public sealed class RegistrationTests
     [Fact]
     public async Task Registration_commits_user_and_zero_balance_loyalty_account()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
         var username = $"buyer-{Guid.NewGuid():N}";
 
+        // Act
         using var response = await client.PostAsJsonAsync("/api/auth/register", new { username, Password });
 
+        // Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("/api/me", response.Headers.Location?.OriginalString);
         await using var fresh = app.Services.CreateAsyncScope();
@@ -37,6 +40,7 @@ public sealed class RegistrationTests
     [Fact]
     public async Task Registration_rolls_back_both_saves_when_loyalty_fails_before_commit()
     {
+        // Arrange
         Guid? savedUserId = null;
         using var app = new GiftCardApplication(services =>
         {
@@ -48,8 +52,10 @@ public sealed class RegistrationTests
         using var client = app.CreateClient();
         var username = $"buyer-{Guid.NewGuid():N}";
 
+        // Act
         using var response = await client.PostAsJsonAsync("/api/auth/register", new { username, Password });
 
+        // Assert
         await HttpAssertions.ErrorAsync(response, HttpStatusCode.InternalServerError, "UnexpectedError");
         Assert.NotNull(savedUserId);
         await using var fresh = app.Services.CreateAsyncScope();
@@ -61,16 +67,19 @@ public sealed class RegistrationTests
     [Fact]
     public async Task Registration_rejects_concurrent_duplicates_and_invalid_input()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
         var username = $"buyer-{Guid.NewGuid():N}";
 
+        // Act
         using var invalid = await client.PostAsJsonAsync("/api/auth/register", new { username, Password = "x" });
         await HttpAssertions.ErrorAsync(invalid, HttpStatusCode.BadRequest, "InvalidRegistration");
 
         var registrations = await Task.WhenAll(
             client.PostAsJsonAsync("/api/auth/register", new { username, Password }),
             client.PostAsJsonAsync("/api/auth/register", new { username = username.ToUpperInvariant(), Password }));
+        // Assert
         using var created = Assert.Single(registrations, response => response.StatusCode == HttpStatusCode.Created);
         using var rejected = Assert.Single(registrations, response => response.StatusCode == HttpStatusCode.Conflict);
         await HttpAssertions.ErrorAsync(rejected, HttpStatusCode.Conflict, "DuplicateUsername");

@@ -27,24 +27,29 @@ public sealed class RequestValidationTests
     public async Task Invalid_request_returns_a_contract_error_before_calling_identity(
         string route, string body, HttpStatusCode status, string code)
     {
+        // Arrange
         using var app = new GiftCardApplication(services =>
             services.Replace(ServiceDescriptor.Scoped<IUserAccounts, UnreachableUserAccounts>()));
         using var client = app.CreateClient();
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
 
+        // Act
         using var response = await client.PostAsync(route, content);
 
+        // Assert
         await HttpAssertions.ErrorAsync(response, status, code);
     }
 
     [Fact]
     public async Task Invalid_notification_email_is_rejected_before_updating_the_account()
     {
+        // Arrange
         var user = new UserInfo(Guid.NewGuid(), "buyer", null);
         using var app = new GiftCardApplication(services =>
             services.Replace(ServiceDescriptor.Scoped<IUserAccounts>(_ => new UnreachableUserAccounts(user))));
         using var client = app.CreateClient();
 
+        // Act
         using var login = await client.PostAsJsonAsync("/api/auth/login",
             new { user.Username, Password = "Example!Password123" });
         login.EnsureSuccessStatusCode();
@@ -54,6 +59,7 @@ public sealed class RequestValidationTests
 
         using var response = await client.PutAsJsonAsync("/api/me/email", new { email = new string('a', 256) + "@example.com" });
 
+        // Assert
         await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidEmail");
     }
 

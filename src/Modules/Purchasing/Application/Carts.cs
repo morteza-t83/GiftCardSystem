@@ -54,7 +54,6 @@ internal sealed class Carts(PurchasingDbContext database) : ICarts
             return new(CartError.CartNotFound);
         }
 
-        // Read items in a new statement after acquiring the lock so they include the last committed edit.
         var items = await database.CartItems.Where(item => item.CartId == cartId)
             .Select(item => new CartItem(item.ItemId, item.Amount, item.Quantity)).ToListAsync(cancellationToken);
         var (error, before, after) = change(new Cart(row.PaymentInProgress, items));

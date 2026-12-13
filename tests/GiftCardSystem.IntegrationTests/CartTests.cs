@@ -10,8 +10,10 @@ public sealed class CartTests
     [Fact]
     public async Task Buyer_can_create_list_and_read_independent_carts()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
+        // Act
         using var unauthenticated = await client.PostAsync("/api/carts", null);
         await HttpAssertions.ErrorAsync(unauthenticated, HttpStatusCode.Unauthorized, "AuthenticationRequired");
         await AuthorizeNewBuyerAsync(client);
@@ -19,6 +21,7 @@ public sealed class CartTests
         var first = await CreateCartAsync(client);
         var second = await CreateCartAsync(client);
 
+        // Assert
         Assert.NotEqual(first.CartId, second.CartId);
         Assert.True(first.CanEdit);
         Assert.Empty(first.Items);
@@ -37,6 +40,7 @@ public sealed class CartTests
     [Fact]
     public async Task Item_changes_combine_amounts_and_preserve_other_carts()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var buyer = app.CreateClient();
         using var foreign = app.CreateClient();
@@ -44,11 +48,13 @@ public sealed class CartTests
         await AuthorizeNewBuyerAsync(foreign);
         var first = await CreateCartAsync(buyer);
         var second = await CreateCartAsync(buyer);
+        // Act
         var firstItems = $"/api/carts/{first.CartId}/items";
         var secondItems = $"/api/carts/{second.CartId}/items";
         var untouched = await AddAsync(buyer, secondItems, 10_000, 1);
         var added = await AddAsync(buyer, firstItems, 10_000, 2);
         var combined = await AddAsync(buyer, firstItems, 10_000, 3, expectedQuantity: 5);
+        // Assert
         Assert.Equal(added with { Quantity = 5 }, combined);
         Assert.Equal(combined, Assert.Single((await ReadCartAsync(buyer, first.CartId)).Items));
 
@@ -80,12 +86,14 @@ public sealed class CartTests
     [Fact]
     public async Task Cart_rejects_bad_input_and_totals_over_thirty()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
         await AuthorizeNewBuyerAsync(client);
         var cart = await CreateCartAsync(client);
         var items = $"/api/carts/{cart.CartId}/items";
 
+        // Act
         using var invalidAmount = await client.PostAsJsonAsync(items, new { amount = 10_001, quantity = 1 });
         await HttpAssertions.ErrorAsync(invalidAmount, HttpStatusCode.BadRequest, "InvalidGiftCardAmount");
         using var zeroQuantity = await client.PostAsJsonAsync(items, new { amount = 10_000, quantity = 0 });
@@ -108,12 +116,14 @@ public sealed class CartTests
         using var quotedUpdate = await client.PutAsJsonAsync($"{items}/{first.ItemId}", new { quantity = "1" });
         await HttpAssertions.ErrorAsync(quotedUpdate, HttpStatusCode.BadRequest, "InvalidRequest");
 
+        // Assert
         Assert.Equal(new[] { 29, 1 }, (await ReadCartAsync(client, cart.CartId)).Items.Select(item => item.Quantity));
     }
 
     [Fact]
     public async Task Concurrent_adds_to_the_same_cart_share_the_quantity_limit()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
         await AuthorizeNewBuyerAsync(client);
@@ -121,11 +131,13 @@ public sealed class CartTests
         var items = $"/api/carts/{cart.CartId}/items";
         await AddAsync(client, items, 10_000, 29);
 
+        // Act
         var responses = await Task.WhenAll(
             client.PostAsJsonAsync(items, new { amount = 10_000, quantity = 1 }),
             client.PostAsJsonAsync(items, new { amount = 20_000, quantity = 1 }));
         using var first = responses[0];
         using var second = responses[1];
+        // Assert
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
         await HttpAssertions.ErrorAsync(Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest),
             HttpStatusCode.BadRequest, "CartQuantityLimitExceeded");

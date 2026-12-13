@@ -19,10 +19,12 @@ public sealed class AccountTests
     [Fact]
     public async Task Bearer_token_authenticates_the_user_for_exactly_one_hour()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
         var user = await RegisterAsync(client);
 
+        // Act
         using var wrong = await client.PostAsJsonAsync("/api/auth/login", new { user.Username, Password = "wrong" });
         await HttpAssertions.ErrorAsync(wrong, HttpStatusCode.Unauthorized, "InvalidCredentials");
         using var missing = await client.GetAsync("/api/me");
@@ -34,6 +36,7 @@ public sealed class AccountTests
 
         await AuthorizeAsync(client, user.Username);
         app.Clock.UtcNow += TimeSpan.FromMinutes(59);
+        // Assert
         Assert.Equal(user, await client.GetFromJsonAsync<UserInfo>("/api/me"));
         Assert.Equal(new LoyaltyAccountInfo(0, 0, 0),
             await client.GetFromJsonAsync<LoyaltyAccountInfo>("/api/me/loyalty"));
@@ -46,6 +49,7 @@ public sealed class AccountTests
     [Fact]
     public async Task Notification_email_follows_the_token_owner_and_can_be_removed()
     {
+        // Arrange
         var notifier = new RecordingNotifier();
         using var app = new GiftCardApplication(services =>
             services.Replace(ServiceDescriptor.Singleton<IOrderReadinessNotifier>(notifier)));

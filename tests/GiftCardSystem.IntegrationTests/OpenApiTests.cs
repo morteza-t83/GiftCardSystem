@@ -9,13 +9,16 @@ public sealed class OpenApiTests
     [Fact]
     public async Task Development_exposes_documented_account_operations_and_bearer_authentication()
     {
+        // Arrange
         using var app = new GiftCardApplication(environment: "Development");
         using var client = app.CreateClient();
 
+        // Act
         using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
         var root = document.RootElement;
         var components = root.GetProperty("components");
         var bearer = components.GetProperty("securitySchemes").GetProperty("Bearer");
+        // Assert
         Assert.Equal("http", bearer.GetProperty("type").GetString());
         Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
 
@@ -39,12 +42,15 @@ public sealed class OpenApiTests
     [Fact]
     public async Task OpenApi_and_Swagger_UI_are_unavailable_outside_development()
     {
+        // Arrange
         using var app = new GiftCardApplication();
         using var client = app.CreateClient();
 
+        // Act
         using var document = await client.GetAsync("/openapi/v1.json");
         using var ui = await client.GetAsync("/swagger/index.html");
 
+        // Assert
         Assert.Equal(HttpStatusCode.NotFound, document.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, ui.StatusCode);
     }

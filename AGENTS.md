@@ -28,6 +28,9 @@ If authoritative documents conflict, ask for clarification rather than silently 
 - Group related inputs in typed commands or DTOs. Keep HTTP requests, application data, domain entities, and persistence models distinct.
 - Map HTTP DTOs with extension methods in the HTTP layer. Keep handlers focused on invoking operations and returning responses.
 - Use the built-in DI container and dedicated registration extensions. Keep `Program.cs` focused on composing the host and pipeline.
+- Separate tests into explicit `// Arrange`, `// Act`, and `// Assert` sections.
+- Test domain rules directly with domain objects. Avoid DI containers and configuration infrastructure in domain unit tests.
+- Keep comments in implementations only when they explain a non-obvious decision that the code does not make clear.
 
 ## Git Workflow
 
