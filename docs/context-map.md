@@ -38,7 +38,7 @@ These relationships describe domain information requirements and direction. They
 - The transaction coordinator is only a transaction-management tool; it does not implement workflows or business rules.
 - Mutable domain aggregates and persistence entities do not cross module boundaries. Contracts transfer the required information.
 - Each module manages its data through its own DbContext and schema. Sharing a transaction does not authorize direct access to another schema.
-- The payment and email simulators are replaceable infrastructure, not additional bounded contexts.
+- The payment simulator and Mailpit SMTP adapter implement replaceable infrastructure interfaces.
 - Catalog currently reads configuration; it does not need a DbContext merely for symmetry.
 - Communication is synchronous and direct. A message broker, event bus, and distributed transactions are outside the approved design.
 

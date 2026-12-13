@@ -80,14 +80,14 @@ Catalog reads configuration. It has no administration panel, aggregate, or DbCon
 | Prepare Checkout | Protected cart, chosen point count, Loyalty's corresponding discount | Create/reuse order, replace a prior unpaid order when allowed, and return a fixed payable-order snapshot |
 | Read owned order | Valid identity and OrderId | Ownership and fixed order details/state |
 | Lock order for a workflow | Valid identity and OrderId | Lock through the owning module without exposing an EF entity or mutable aggregate |
-| Apply payment success | Order and verified attempt outcome | Change order and remove purchased cart items, only on the first successful application |
+| Apply payment success | Order and verified attempt outcome | Update the Order and delete the originating Cart and its items on the first successful application |
 | Record successful issuance | Order and issuance result | Move the order to awaiting receipt confirmation |
 | Complete order | Order with new receipt confirmation and point-award result | Complete within the receipt-confirmation transaction |
 
 - Purchasing owns the fee formula, discount cap, and final payable price. The coordinator does not calculate them.
 - Persisted order items and amounts are fixed. Changes to an unpaid purchase use replacement.
-- The cart cannot change during payment. Successful application removes the purchased items of that cart; replay does not remove items again, even if the cart has since been refilled.
-- Retain earlier orders and attempts for tracking. A new Checkout of the same cart does not cancel or reuse an earlier successfully paid order.
+- The cart cannot change during payment. Successful application deletes the originating Cart and its items. Reconciliation can replay after that Cart is gone and leaves other Carts untouched.
+- Retain Orders, their original Cart IDs, and Payment Attempts for tracking. A later purchase uses a new Cart.
 
 ## Payments
 
@@ -135,10 +135,10 @@ Catalog reads configuration. It has no administration panel, aggregate, or DbCon
 - Confirmation covers the whole collection, not individual cards. Expiration does not prevent late confirmation.
 - GiftCards does not award points or complete the order itself. The application workflow connects a new-confirmation result to Loyalty and Purchasing calls.
 
-## Simulated notification
+## Readiness email
 
 - Input is the user's configured email and order-readiness notification data with the order link. Do not include a card code.
-- Execute after issuance is recorded and outside the database transaction. There is no real email delivery, queue, or retry.
+- Execute after issuance is recorded and outside the database transaction. The replaceable notifier uses SMTP to send to Mailpit in Development. Mailpit captures messages locally. Delivery has no queue or retry.
 - Failure does not undo issuance or receipt confirmation. Order APIs still expose cards and confirmation to the owner.
 
 ## Transaction and lock boundaries

@@ -440,14 +440,15 @@ public sealed partial class CheckoutTests
     }
 
     [Fact]
-    public async Task Checkout_ShouldCreateSeparateOrder_WhenCartIsRefilledAfterPayment()
+    public async Task Checkout_ShouldCreateSeparateOrder_WhenBuyerChecksOutAnotherCartAfterPayment()
     {
         // Arrange
         using var app = new GiftCardApplication();
         using var buyer = app.CreateClient();
         var buyerId = await AuthorizeBuyerAsync(buyer);
+        var previousCartId = await SeedCartAsync(app, buyerId);
+        var original = await SeedPreviousOrderAsync(app, buyerId, previousCartId, PaymentStatus.Succeeded);
         var cartId = await SeedCartAsync(app, buyerId);
-        var original = await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Succeeded);
 
         // Act
         using var response = await CheckoutAsync(buyer, cartId);
