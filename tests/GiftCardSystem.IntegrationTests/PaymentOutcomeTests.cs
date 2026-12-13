@@ -486,7 +486,8 @@ public sealed partial class PaymentOutcomeTests
         var body = await reconciled.Content.ReadAsStringAsync();
         var order = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{orderId}");
         var cards = order.GetProperty("issuance").GetProperty("cards");
-        Assert.Contains(logs.Messages, message => message.Contains($"View order at /api/orders/{orderId}."));
+        Assert.Contains(logs.Messages, message => message.Contains("buyer@example.com") &&
+            message.Contains($"/api/orders/{orderId}."));
         Assert.All(cards.EnumerateArray(), card =>
         {
             var code = card.GetProperty("code").GetGuid().ToString();

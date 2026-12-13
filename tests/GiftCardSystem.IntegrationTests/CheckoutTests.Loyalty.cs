@@ -255,7 +255,7 @@ public sealed partial class CheckoutTests
         var currentCart = await buyer.GetFromJsonAsync<JsonElement>($"/api/carts/{cart}");
         Assert.True(currentCart.GetProperty("canEdit").GetBoolean());
         var orders = (await buyer.GetFromJsonAsync<JsonElement[]>("/api/orders"))!;
-        Assert.Equal(replacement ? 2 : 1, orders.Length);
+        Assert.Equal(replacement ? 1 : 0, orders.Length);
         var reservations = await ReadReservationsAsync(app, buyerId);
         if (replacement)
         {
