@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using GiftCardSystem.Identity.Contracts;
 using GiftCardSystem.Payments.Contracts;
+using GiftCardSystem.Purchasing.Contracts;
 using GiftCardSystem.Purchasing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -168,14 +169,21 @@ public sealed class CheckoutTests
         Assert.False(cart.GetProperty("canEdit").GetBoolean());
     }
 
-    [Fact]
-    public async Task Checkout_ShouldCreateOnePurchase_WhenTwoRequestsTargetTheSameCart()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Checkout_ShouldCreateOnePurchase_WhenTwoRequestsTargetTheSameCart(bool hasFailedOrder, bool editCart)
     {
         // Arrange
         using var app = new GiftCardApplication();
         using var buyer = app.CreateClient();
         var buyerId = await AuthorizeBuyerAsync(buyer);
-        var cartId = await SeedCartAsync(app, buyerId);
+        var cartId = await SeedCartAsync(app, buyerId, editCart ? 3 : 2);
+        if (hasFailedOrder)
+        {
+            await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Failed);
+        }
 
         // Act
         var responses = await Task.WhenAll(CheckoutAsync(buyer, cartId), CheckoutAsync(buyer, cartId));
@@ -185,17 +193,26 @@ public sealed class CheckoutTests
         using var rejected = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
         await HttpAssertions.ErrorAsync(rejected, HttpStatusCode.Conflict, "CartPaymentInProgress");
         var orders = await buyer.GetFromJsonAsync<JsonElement[]>("/api/orders");
-        Assert.Single(Assert.Single(orders!).GetProperty("paymentAttempts").EnumerateArray());
+        Assert.Equal(editCart ? 2 : 1, orders!.Length);
+        var attempts = orders.SelectMany(order => order.GetProperty("paymentAttempts").EnumerateArray()).ToArray();
+        Assert.Equal(hasFailedOrder ? 2 : 1, attempts.Length);
+        Assert.Single(attempts, attempt => attempt.GetProperty("paymentStatus").GetString() == "Pending");
     }
 
-    [Fact]
-    public async Task Checkout_ShouldSnapshotTheCommittedCart_WhenAnEditRacesWithCheckout()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Checkout_ShouldSnapshotTheCommittedCart_WhenAnEditRacesWithCheckout(bool hasFailedOrder)
     {
         // Arrange
         using var app = new GiftCardApplication();
         using var buyer = app.CreateClient();
         var buyerId = await AuthorizeBuyerAsync(buyer);
         var cartId = await SeedCartAsync(app, buyerId);
+
+        Guid? previousOrderId = hasFailedOrder
+            ? (await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Failed)).OrderId
+            : null;
 
         // Act
         var responses = await Task.WhenAll(CheckoutAsync(buyer, cartId),
@@ -215,6 +232,12 @@ public sealed class CheckoutTests
         Assert.Equal(quantity, Assert.Single(cart.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
         Assert.Equal(quantity, Assert.Single(order.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
         Assert.Equal(quantity == 3 ? 31_500 : 21_000, order.GetProperty("payableAmount").GetInt64());
+        if (previousOrderId is { } previousId)
+        {
+            var previous = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{previousId}");
+            Assert.Equal(quantity == 3 ? "Cancelled" : "AwaitingPayment", previous.GetProperty("orderStatus").GetString());
+            Assert.Equal(quantity == 2, orderId == previousId);
+        }
     }
 
     [Fact]
@@ -348,6 +371,206 @@ public sealed class CheckoutTests
         Assert.Empty(orders);
     }
 
+    [Fact]
+    public async Task Checkout_ShouldReuseFixedOrderAndTrackBothAttempts_WhenAnUnchangedPurchaseFailed()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var buyerId = await AuthorizeBuyerAsync(buyer);
+        var cartId = await SeedCartAsync(app, buyerId);
+        var original = await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Failed, fee: 700);
+
+        // Act
+        using var response = await CheckoutAsync(buyer, cartId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var retry = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(original.OrderId, retry.GetProperty("orderId").GetGuid());
+        Assert.Equal(20_700, retry.GetProperty("payableAmount").GetInt64());
+        var retryId = retry.GetProperty("paymentAttemptId").GetGuid();
+        Assert.NotEqual(original.AttemptId, retryId);
+        var orders = await buyer.GetFromJsonAsync<JsonElement[]>("/api/orders");
+        var attempts = Assert.Single(orders!).GetProperty("paymentAttempts").EnumerateArray().ToArray();
+        Assert.Equal(2, attempts.Length);
+        Assert.Contains(attempts, attempt => attempt.GetProperty("paymentAttemptId").GetGuid() == original.AttemptId
+            && attempt.GetProperty("paymentStatus").GetString() == "Failed");
+        Assert.Contains(attempts, attempt => attempt.GetProperty("paymentAttemptId").GetGuid() == retryId
+            && attempt.GetProperty("paymentStatus").GetString() == "Pending");
+        var tracked = await buyer.GetFromJsonAsync<JsonElement>($"/api/payment-attempts/{retryId}");
+        Assert.Equal(20_700, tracked.GetProperty("amount").GetInt64());
+        await using var scope = app.Services.CreateAsyncScope();
+        var connection = scope.ServiceProvider.GetRequiredService<DbConnection>();
+        await connection.OpenAsync();
+        await using var simulator = connection.CreateCommand();
+        simulator.CommandText = """
+            SELECT "Amount" FROM payments."SimulatedPayments" WHERE "PaymentAttemptId" = @attempt
+            """;
+        var parameter = simulator.CreateParameter();
+        parameter.ParameterName = "attempt";
+        parameter.Value = retryId;
+        simulator.Parameters.Add(parameter);
+        Assert.Equal(20_700L, await simulator.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldCancelFailedOrderAndPreserveItsTerms_WhenCartContentsChange()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var buyerId = await AuthorizeBuyerAsync(buyer);
+        var cartId = await SeedCartAsync(app, buyerId, quantity: 3);
+        var original = await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Failed);
+
+        // Act
+        using var response = await CheckoutAsync(buyer, cartId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var replacement = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEqual(original.OrderId, replacement.GetProperty("orderId").GetGuid());
+        Assert.Equal(31_500, replacement.GetProperty("payableAmount").GetInt64());
+        var oldOrder = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{original.OrderId}");
+        Assert.Equal("Cancelled", oldOrder.GetProperty("orderStatus").GetString());
+        Assert.Equal(21_000, oldOrder.GetProperty("payableAmount").GetInt64());
+        var attempt = Assert.Single(oldOrder.GetProperty("paymentAttempts").EnumerateArray());
+        Assert.Equal(original.AttemptId, attempt.GetProperty("paymentAttemptId").GetGuid());
+        Assert.Equal("Failed", attempt.GetProperty("paymentStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldCreateSeparateOrder_WhenCartIsRefilledAfterPayment()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        var buyerId = await AuthorizeBuyerAsync(buyer);
+        var cartId = await SeedCartAsync(app, buyerId);
+        var original = await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Succeeded);
+
+        // Act
+        using var response = await CheckoutAsync(buyer, cartId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var purchase = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEqual(original.OrderId, purchase.GetProperty("orderId").GetGuid());
+        var oldOrder = await buyer.GetFromJsonAsync<JsonElement>($"/api/orders/{original.OrderId}");
+        Assert.Equal("Paid", oldOrder.GetProperty("orderStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldKeepOriginalOrderEligible_WhenReplacementRollsBackAfterAttemptSave()
+    {
+        // Arrange
+        var failAfterSave = false;
+        FailAfterSavingPaymentAttempt? failing = null;
+        using var app = new GiftCardApplication(services =>
+        {
+            var original = services.Single(service => service.ServiceType == typeof(IPaymentAttempts));
+            services.Replace(ServiceDescriptor.Scoped<IPaymentAttempts>(provider =>
+            {
+                var inner = (IPaymentAttempts)ActivatorUtilities.CreateInstance(provider, original.ImplementationType!);
+                return failAfterSave ? failing = new(inner) : inner;
+            }));
+        });
+        using var buyer = app.CreateClient();
+        var buyerId = await AuthorizeBuyerAsync(buyer);
+        var cartId = await SeedCartAsync(app, buyerId, quantity: 3);
+        var purchase = await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Failed);
+        failAfterSave = true;
+
+        // Act
+        using var response = await CheckoutAsync(buyer, cartId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var rolledBackAttempt = Assert.IsType<PaymentAttemptInfo>(failing?.SavedAttempt);
+        var orders = await buyer.GetFromJsonAsync<JsonElement[]>("/api/orders");
+        var originalOrder = Assert.Single(orders!);
+        Assert.Equal(purchase.OrderId, originalOrder.GetProperty("orderId").GetGuid());
+        Assert.Equal("AwaitingPayment", originalOrder.GetProperty("orderStatus").GetString());
+        Assert.Equal(21_000, originalOrder.GetProperty("payableAmount").GetInt64());
+        Assert.Equal(2, Assert.Single(originalOrder.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
+        Assert.Equal(purchase.AttemptId, Assert.Single(originalOrder.GetProperty("paymentAttempts").EnumerateArray())
+            .GetProperty("paymentAttemptId").GetGuid());
+        using var missing = await buyer.GetAsync($"/api/payment-attempts/{rolledBackAttempt.PaymentAttemptId}");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var cart = await buyer.GetFromJsonAsync<JsonElement>($"/api/carts/{cartId}");
+        Assert.True(cart.GetProperty("canEdit").GetBoolean());
+        Assert.Equal(3, Assert.Single(cart.GetProperty("items").EnumerateArray()).GetProperty("quantity").GetInt32());
+    }
+
+    [Fact]
+    public async Task Checkout_ShouldReuseOriginalOrder_WhenAnEarlierReplacementRolledBack()
+    {
+        // Arrange
+        var failAfterSave = true;
+        using var app = new GiftCardApplication(services =>
+        {
+            var original = services.Single(service => service.ServiceType == typeof(IPaymentAttempts));
+            services.Replace(ServiceDescriptor.Scoped<IPaymentAttempts>(provider =>
+            {
+                var inner = (IPaymentAttempts)ActivatorUtilities.CreateInstance(provider, original.ImplementationType!);
+                return failAfterSave ? new FailAfterSavingPaymentAttempt(inner) : inner;
+            }));
+        });
+        using var buyer = app.CreateClient();
+        var buyerId = await AuthorizeBuyerAsync(buyer);
+        var cartId = await SeedCartAsync(app, buyerId, quantity: 3);
+        var purchase = await SeedPreviousOrderAsync(app, buyerId, cartId, PaymentStatus.Failed, fee: 700);
+        using var rejected = await CheckoutAsync(buyer, cartId);
+        Assert.Equal(HttpStatusCode.InternalServerError, rejected.StatusCode);
+        failAfterSave = false;
+        var cart = await buyer.GetFromJsonAsync<JsonElement>($"/api/carts/{cartId}");
+        var item = Assert.Single(cart.GetProperty("items").EnumerateArray()).GetProperty("itemId").GetGuid();
+        using var restored = await buyer.PutAsJsonAsync($"/api/carts/{cartId}/items/{item}", new { quantity = 2 });
+        restored.EnsureSuccessStatusCode();
+
+        // Act
+        using var response = await CheckoutAsync(buyer, cartId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var retry = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(purchase.OrderId, retry.GetProperty("orderId").GetGuid());
+        Assert.Equal(20_700, retry.GetProperty("payableAmount").GetInt64());
+    }
+
+    private static async Task<(Guid OrderId, Guid AttemptId)> SeedPreviousOrderAsync(
+        GiftCardApplication app, Guid buyerId, Guid cartId, PaymentStatus outcome, int fee = 1_000)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>();
+        var orderId = Guid.NewGuid();
+        var attemptId = Guid.NewGuid();
+        var payable = 20_000L + fee;
+        database.Orders.Add(new OrderRow
+        {
+            OrderId = orderId,
+            CartId = cartId,
+            UserId = buyerId,
+            Status = outcome == PaymentStatus.Succeeded ? OrderStatus.Paid : OrderStatus.AwaitingPayment,
+            CardTotal = 20_000,
+            Fee = fee,
+            PayableAmount = payable,
+            Items = [new OrderItemRow { Amount = 10_000, Quantity = 2 }]
+        });
+        await using var transaction = await database.Database.BeginTransactionAsync();
+        await database.SaveChangesAsync();
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO payments."OrderPayments" ("OrderId") VALUES ({orderId});
+            INSERT INTO payments."PaymentAttempts" ("PaymentAttemptId", "OrderId", "Amount", "Status")
+            VALUES ({attemptId}, {orderId}, {payable}, {(int)outcome});
+            INSERT INTO payments."SimulatedPayments" ("PaymentAttemptId", "Amount", "Status")
+            VALUES ({attemptId}, {payable}, {(int)outcome});
+            """);
+        await transaction.CommitAsync();
+        return (orderId, attemptId);
+    }
+
     private static void InterruptStart(IServiceCollection services, bool afterCommit)
     {
         var original = services.Single(service => service.ServiceType == typeof(IPaymentSimulator));
@@ -358,14 +581,14 @@ public sealed class CheckoutTests
     private static Task<HttpResponseMessage> CheckoutAsync(HttpClient client, Guid cartId) =>
         client.PostAsJsonAsync($"/api/carts/{cartId}/checkout", new { points = 0 });
 
-    private static async Task<Guid> SeedCartAsync(GiftCardApplication app, Guid userId)
+    private static async Task<Guid> SeedCartAsync(GiftCardApplication app, Guid userId, int quantity = 2)
     {
         await using var scope = app.Services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>();
         var cart = new CartRow { CartId = Guid.NewGuid(), UserId = userId };
         cart.Items.Add(new CartItemRow
         {
-            CartId = cart.CartId, ItemId = Guid.NewGuid(), Amount = 10_000, Quantity = 2
+            CartId = cart.CartId, ItemId = Guid.NewGuid(), Amount = 10_000, Quantity = quantity
         });
         database.Carts.Add(cart);
         await database.SaveChangesAsync();
