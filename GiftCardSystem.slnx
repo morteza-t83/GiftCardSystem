@@ -1,6 +1,30 @@
 <Solution>
   <Project Path="src/GiftCardSystem.Api/GiftCardSystem.Api.csproj" />
-  <Project Path="src/Modules/Identity/Identity.csproj" />
-  <Project Path="src/Modules/Loyalty/Loyalty.csproj" />
-  <Project Path="tests/GiftCardSystem.IntegrationTests/GiftCardSystem.IntegrationTests.csproj" />
+  <!-- Add future module and test projects to their corresponding solution folders. -->
+  <Folder Name="/Modules/">
+    <Project Path="src/Modules/Identity/Identity.csproj" />
+    <Project Path="src/Modules/Loyalty/Loyalty.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="tests/GiftCardSystem.IntegrationTests/GiftCardSystem.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="GLOSSARY.md" />
+    <File Path="docs/SPEC.md" />
+    <File Path="docs/api.md" />
+    <File Path="docs/assignment.md" />
+    <File Path="docs/context-map.md" />
+    <File Path="docs/module-contracts.md" />
+    <File Path="docs/project-structure.md" />
+    <File Path="docs/system-design.md" />
+    <File Path="docs/testing.md" />
+    <File Path="docs/use-cases.md" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="README.md" />
+    <File Path="compose.yaml" />
+  </Folder>
 </Solution>
