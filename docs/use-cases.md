@@ -11,6 +11,7 @@ References: [system design](system-design.md), [context map](context-map.md), [m
 | Register | Atomically create the user and zero-balance loyalty account; failure in either part rolls back both |
 | Browse catalog | Public; show preset amounts and allow a custom amount under the approved range and increment rules |
 | Create/manage carts | An authenticated user may have multiple independent carts; each controls amounts and quantities, with at most 30 cards in total |
+| Quote cart | Check ownership, the discount cap, and the buyer's available points, then return the price without creating an Order or Point Reservation |
 | Prepare order within Checkout | Create/reuse an order with fixed items, fee, chosen points, monetary discount, and final amount from the protected cart; order, attempt, and required reservation are one local transaction, not two API requests |
 | Replace unpaid order | After definitive failure, changed purchase contents or discount require cancelling the previous unpaid order and creating a replacement; unresolved payment blocks replacement |
 | Start payment | Verify order eligibility, atomically record the local attempt and required reservation, and prohibit editing that cart until a definitive local outcome is recorded; call the simulator after commit |

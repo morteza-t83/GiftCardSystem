@@ -93,6 +93,11 @@ public sealed class RegistrationTests
 
     private sealed class FailAfterSavingLoyalty(ILoyaltyAccounts inner, Action<Guid> saved) : ILoyaltyAccounts
     {
+        public long ConvertPointsToDiscount(int points) => inner.ConvertPointsToDiscount(points);
+
+        public Task<bool> HasAvailablePointsAsync(Guid userId, int points, CancellationToken cancellationToken) =>
+            inner.HasAvailablePointsAsync(userId, points, cancellationToken);
+
         public async Task CreateAsync(Guid userId, CancellationToken cancellationToken)
         {
             await inner.CreateAsync(userId, cancellationToken);

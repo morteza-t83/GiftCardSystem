@@ -102,7 +102,7 @@ Payment failure leaves the order AwaitingPayment. Issuance failure leaves it Pai
 
 - Registration atomically creates the Identity user and a zero-balance loyalty account. The account already exists for subsequent row locking; it is not lazily created during point operations.
 - Points never expire. Fractional points are not awarded, and earning remainders do not carry to later purchases.
-- A price quote creates no reservation or commitment. Checkout checks available balance again.
+- A price quote checks the buyer's current available points without creating a reservation or commitment. Checkout checks available points again under the approved locks.
 - Starting payment reserves selected points. Local recording of success consumes them; local recording of definitive failure releases them. Unknown outcomes retain the reservation.
 - Each retry requires a new reservation against current available points. If balance is insufficient, payment does not start and the old order's amount does not change. Reducing the discount requires a replacement order.
 - Purchase points are awarded once, as a whole, only after the buyer explicitly confirms receipt of all cards.

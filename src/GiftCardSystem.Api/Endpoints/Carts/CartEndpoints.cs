@@ -14,6 +14,9 @@ internal static class CartEndpoints
         carts.MapGet("", ListAsync).Produces<CartInfo[]>(200).ProducesErrors(401, 500);
         carts.MapGet("/{cartId:guid}", ReadAsync).WithName("ReadCart")
             .Produces<CartInfo>(200).ProducesErrors(401, 404, 500);
+        carts.MapPost("/{cartId:guid}/quote", QuoteAsync)
+            .ValidateRequest<QuoteCartRequest>(QuoteCartRequestValidator.Validate)
+            .Produces<CartQuoteInfo>(200).ProducesErrors(400, 401, 404, 415, 500);
         carts.MapPost("/{cartId:guid}/items", AddItemAsync)
             .Produces<CartItemInfo>(200).ProducesErrors(400, 401, 404, 409, 415, 500);
         carts.MapPut("/{cartId:guid}/items/{itemId:guid}", SetItemQuantityAsync)
@@ -42,6 +45,18 @@ internal static class CartEndpoints
     {
         var result = await addItem.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
         return result.Error is { } error ? error.ToHttpResult() : Results.Ok(result.Item);
+    }
+
+    private static async Task<IResult> QuoteAsync(Guid cartId, QuoteCartRequest request,
+        ClaimsPrincipal actor, QuoteCart quoteCart, CancellationToken cancellationToken)
+    {
+        var (pricing, insufficientPoints) = await quoteCart.ExecuteAsync(request.ToCommand(actor, cartId), cancellationToken);
+        return (pricing.Error, insufficientPoints) switch
+        {
+            ({ } error, _) => error.ToHttpResult(),
+            (_, true) => ApiErrors.Result(400, "InsufficientPoints", "Not enough available points."),
+            _ => Results.Ok(pricing.Quote)
+        };
     }
 
     private static async Task<IResult> SetItemQuantityAsync(Guid cartId, Guid itemId,

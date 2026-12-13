@@ -41,7 +41,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 | POST /api/carts | None | Create a user-owned cart |
 | GET /api/carts | None | The user's carts |
 | GET /api/carts/{cartId} | Cart identifier | Items, quantities, whether editing is permitted |
-| POST /api/carts/{cartId}/quote | Chosen point count | Card total, fee, discount, quoted final price; no reservation or order creation |
+| POST /api/carts/{cartId}/quote | `points` (nonnegative 32-bit integer) | `cardTotal`, `fee`, `discount`, and `payableAmount` in whole toman |
 | POST /api/carts/{cartId}/items | Card amount and quantity | Add quantity; equal amounts combine in the existing item |
 | PUT /api/carts/{cartId}/items/{itemId} | New quantity | Set item quantity |
 | DELETE /api/carts/{cartId}/items/{itemId} | Item identifier | Remove item |
@@ -56,7 +56,9 @@ Actor UserId is not an input to user operations; it comes from authentication.
 | GET /api/me/loyalty | None | Balance, reserved points, available points |
 
 - All user resources, including the simulator endpoint, require authentication and ownership checks. Only catalog, registration, and login are public.
-- A quote is not a reservation or commitment. Checkout rechecks state and available balance under the approved locks.
+- A quote checks the buyer's current available points without reserving them. Checkout rechecks state and available points under the approved locks.
+- A quote returns 400 with `DiscountCapExceeded` when the selected discount exceeds 50% of the card total plus fees.
+- After checking cart ownership and the discount cap, a quote returns 400 with `InsufficientPoints` when the requested point count exceeds the balance minus reserved points.
 - Change an item's amount by removing it and adding the new amount. No separate amount-edit operation or pre-payment order-creation API is required.
 - A terminal simulator outcome is not reset. Repeating the same outcome is ineffective; requesting the opposite terminal outcome is a conflict.
 - Card codes are returned only in authorized order-detail and issuance outputs. They are never part of a route or link.
