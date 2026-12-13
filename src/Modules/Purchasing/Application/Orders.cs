@@ -126,11 +126,11 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         return status;
     }
 
-    public async Task<OrderInfo?> LockForIssuanceAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
+    public async Task<OrderInfo?> LockOwnedAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
     {
         if (database.Database.CurrentTransaction is null)
         {
-            throw new InvalidOperationException("Locking an order for issuance requires a transaction.");
+            throw new InvalidOperationException("Locking an owned order requires a transaction.");
         }
 
         var matches = await database.Orders.FromSql($"""
@@ -141,14 +141,20 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         return matches.Count == 0 ? null : await FindAsync(userId, orderId, cancellationToken);
     }
 
-    public async Task<OrderStatus> RecordIssuanceAsync(OrderInfo order, CancellationToken cancellationToken)
+    public Task<OrderStatus> RecordIssuanceAsync(OrderInfo order, CancellationToken cancellationToken) =>
+        UpdateStatusAsync(order, Order.RecordIssuance(order.Status), cancellationToken);
+
+    public Task<OrderStatus> CompleteAsync(OrderInfo order, CancellationToken cancellationToken) =>
+        UpdateStatusAsync(order, Order.Complete(order.Status), cancellationToken);
+
+    private async Task<OrderStatus> UpdateStatusAsync(
+        OrderInfo order, OrderStatus status, CancellationToken cancellationToken)
     {
         if (database.Database.CurrentTransaction is null)
         {
-            throw new InvalidOperationException("Recording issuance requires a transaction.");
+            throw new InvalidOperationException("Updating a locked order requires a transaction.");
         }
 
-        var status = Order.RecordIssuance(order.Status);
         var updated = await database.Orders.Where(row => row.OrderId == order.OrderId && row.Status == order.Status)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
         if (updated != 1)

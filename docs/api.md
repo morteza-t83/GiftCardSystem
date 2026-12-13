@@ -117,6 +117,19 @@ Example reconcile response after successful local recording and issuance:
 
 - If only automatic issuance fails, reconcile still returns the recorded payment outcome with 200 and paymentStatus Succeeded. orderStatus is Paid, cardsIssued is false, and canRetryIssuance is true. An issuance-stage code such as IssuanceNotCompleted can be reported.
 - If the local outcome transaction fails, use the approved error policy; reconciliation of the same attempt remains available. Simulator success is not a local commit.
+A successful receipt confirmation returns the Order identifier, completed state, UTC confirmation timestamp, and the number of points awarded.
+
+```json
+{
+  "orderId": "...",
+  "orderStatus": "Completed",
+  "confirmedAt": "2026-12-13T10:00:00Z",
+  "awardedPoints": 4
+}
+```
+
+- Confirmation before issuance returns 409 with `OrderNotIssued`. A missing or foreign Order returns 404 with `OrderNotFound`.
+- After confirmation, the Order detail includes `issuance.receiptConfirmation` with `confirmedAt` and `awardedPoints`.
 - Repeating receipt confirmation returns the recorded receipt result without another award. Repeating issuance returns the same collection without moving order state backward.
 
 Error format:

@@ -14,6 +14,22 @@ internal static class OrderEndpoints
             .Produces<OrderResponse>(200).ProducesErrors(401, 404, 500);
         orders.MapPost("/{orderId:guid}/issuance", IssueAsync)
             .Produces<IssueOrderResponse>(200).ProducesErrors(401, 404, 409, 500);
+        orders.MapPost("/{orderId:guid}/receipt-confirmation", ConfirmReceiptAsync)
+            .Produces<ConfirmReceiptResponse>(200).ProducesErrors(401, 404, 409, 500);
+    }
+
+    private static async Task<IResult> ConfirmReceiptAsync(Guid orderId, ClaimsPrincipal actor,
+        ConfirmOrderReceipt confirm, CancellationToken cancellationToken)
+    {
+        var result = await confirm.ExecuteAsync(actor.GetUserId(), orderId, cancellationToken);
+        if (result is null)
+        {
+            return ApiErrors.Result(404, "OrderNotFound", "The order was not found.");
+        }
+
+        return result.Receipt is { } receipt
+            ? Results.Ok(result.ToResponse(orderId, receipt))
+            : ApiErrors.Result(409, "OrderNotIssued", "Gift Cards must be issued before confirming receipt.");
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal actor, TrackOrders tracking, CancellationToken cancellationToken)

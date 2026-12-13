@@ -15,6 +15,35 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
         return issuance is null ? null : ToInfo(issuance);
     }
 
+    public async Task<ReceiptConfirmationResult> ConfirmReceiptAsync(Guid orderId, int awardedPoints,
+        CancellationToken cancellationToken)
+    {
+        if (database.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Confirming receipt requires a transaction.");
+        }
+
+        var issuance = await database.Issuances.AsNoTracking()
+            .SingleAsync(row => row.OrderId == orderId, cancellationToken);
+        if (ToReceipt(issuance) is { } existing)
+        {
+            return new(existing, Created: false);
+        }
+
+        // Match PostgreSQL timestamp precision so the first response and replay are identical.
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var confirmedAt = now.AddTicks(-(now.Ticks % 10));
+        var updated = await database.Issuances.Where(row => row.OrderId == orderId && row.ConfirmedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ConfirmedAt, confirmedAt)
+                .SetProperty(row => row.AwardedPoints, awardedPoints), cancellationToken);
+        if (updated != 1)
+        {
+            throw new InvalidOperationException("The locked order must have an unconfirmed issuance.");
+        }
+
+        return new(new(confirmedAt, awardedPoints), Created: true);
+    }
+
     public async Task<GiftCardIssuanceInfo> IssueAsync(Guid orderId, IReadOnlyList<PurchasedCardItem> items,
         CancellationToken cancellationToken)
     {
@@ -66,11 +95,14 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
         return code;
     }
 
+    private static ReceiptConfirmationInfo? ToReceipt(GiftCardIssuanceRow issuance) =>
+        issuance.ConfirmedAt is { } confirmedAt ? new(confirmedAt, issuance.AwardedPoints) : null;
+
     private GiftCardIssuanceInfo ToInfo(GiftCardIssuanceRow issuance)
     {
         var status = GiftCardValidity.StatusAt(issuance.ExpiresAt, clock.GetUtcNow());
         return new(issuance.OrderId, issuance.Cards.OrderBy(card => card.Amount).ThenBy(card => card.Code)
             .Select(card => new GiftCardInfo(card.Code, card.Amount, issuance.IssuedAt, issuance.ExpiresAt, status))
-            .ToArray());
+            .ToArray(), ToReceipt(issuance));
     }
 }

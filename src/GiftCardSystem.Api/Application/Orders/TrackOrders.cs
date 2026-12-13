@@ -25,6 +25,12 @@ internal sealed class TrackOrders(IOrders orders, IPaymentAttempts attempts, IGi
         var issuance = order.Status is OrderStatus.AwaitingReceiptConfirmation or OrderStatus.Completed
             ? await issuances.FindAsync(orderId, cancellationToken)
             : null;
+        if (issuance?.ReceiptConfirmation is not null && order.Status == OrderStatus.AwaitingReceiptConfirmation)
+        {
+            // The receipt transaction committed between the order and issuance reads.
+            order = order with { Status = OrderStatus.Completed };
+        }
+
         return new(order, await attempts.ListAsync([orderId], cancellationToken), issuance);
     }
 
