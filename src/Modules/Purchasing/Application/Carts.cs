@@ -38,15 +38,37 @@ internal sealed class Carts(PurchasingDbContext database) : ICarts
 
     public Task<CartChangeResult> AddItemAsync(AddCartItemCommand command, bool isValidAmount,
         CancellationToken cancellationToken) =>
-        ChangeAsync(command.UserId, command.CartId, cart => isValidAmount
-            ? cart.Add(command.Amount, command.Quantity)
-            : new(CartError.InvalidGiftCardAmount), cancellationToken);
+        ChangeAsync(command.UserId, command.CartId, cart => AddItem(cart, command, isValidAmount), cancellationToken);
+
+    public Task<CartError?> CheckAddItemAsync(AddCartItemCommand command, bool isValidAmount,
+        CancellationToken cancellationToken) =>
+        CheckChangeAsync(command.UserId, command.CartId, cart => AddItem(cart, command, isValidAmount), cancellationToken);
+
+    public Task<CartError?> CheckSetItemQuantityAsync(SetCartItemQuantityCommand command, CancellationToken cancellationToken) =>
+        CheckChangeAsync(command.UserId, command.CartId, cart => cart.SetQuantity(command.ItemId, command.Quantity),
+            cancellationToken);
 
     public Task<CartChangeResult> SetItemQuantityAsync(SetCartItemQuantityCommand command, CancellationToken cancellationToken) =>
         ChangeAsync(command.UserId, command.CartId, cart => cart.SetQuantity(command.ItemId, command.Quantity), cancellationToken);
 
     public Task<CartChangeResult> RemoveItemAsync(RemoveCartItemCommand command, CancellationToken cancellationToken) =>
         ChangeAsync(command.UserId, command.CartId, cart => cart.Remove(command.ItemId), cancellationToken);
+
+    private static CartItemChange AddItem(Cart cart, AddCartItemCommand command, bool isValidAmount) =>
+        isValidAmount ? cart.Add(command.Amount, command.Quantity) : new(CartError.InvalidGiftCardAmount);
+
+    private async Task<CartError?> CheckChangeAsync(Guid userId, Guid cartId, Func<Cart, CartItemChange> check,
+        CancellationToken cancellationToken)
+    {
+        var cart = await FindOwnedCartAsync(userId, cartId, cancellationToken);
+        if (cart is null)
+        {
+            return CartError.CartNotFound;
+        }
+
+        return check(new Cart(cart.PaymentInProgress,
+            cart.Items.Select(item => new CartItem(item.ItemId, item.Amount, item.Quantity)))).Error;
+    }
 
     private async Task<CartChangeResult> ChangeAsync(Guid userId, Guid cartId,
         Func<Cart, CartItemChange> change, CancellationToken cancellationToken)

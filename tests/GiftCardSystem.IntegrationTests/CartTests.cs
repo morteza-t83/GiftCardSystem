@@ -229,7 +229,7 @@ public sealed class CartTests
     }
 
     [Fact]
-    public async Task SetQuantity_ShouldRejectInvalidRequest_WhenCartDoesNotExist()
+    public async Task SetQuantity_ShouldReturnNotFound_WhenInvalidQuantityTargetsMissingCart()
     {
         // Arrange
         using var app = new GiftCardApplication();
@@ -242,7 +242,7 @@ public sealed class CartTests
             new { quantity = 0 });
 
         // Assert
-        await HttpAssertions.ErrorAsync(response, HttpStatusCode.BadRequest, "InvalidQuantity");
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
     }
 
     [Fact]

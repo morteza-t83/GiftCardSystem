@@ -65,5 +65,5 @@ References: [context map](context-map.md), [use cases](use-cases.md), [module co
 ## HTTP requests and composition
 
 - Keep each HTTP feature's handlers, DTOs, validators, and mapping extensions together. Simple reads can return module information contracts directly. Keep the shared validation filter and error handling in `Endpoints/Common`.
-- Run request validators through ASP.NET Core endpoint filters before invoking handlers. ASP.NET Core handles JSON binding errors. Cart request validators reject nonpositive quantities. Purchasing still enforces quantity and cart-state invariants. Identity applies account policies such as password strength and username uniqueness.
+- Run request validators through ASP.NET Core endpoint filters before invoking handlers. ASP.NET Core handles JSON binding errors. Cart request validators reject nonpositive quantities after a read-only check for any higher-priority error. Purchasing still enforces quantity and cart-state invariants. Identity applies account policies such as password strength and username uniqueness.
 - Keep each module's registration file in its `Infrastructure` folder. Wire modules, host services, startup migrations, and OpenAPI in `Composition`. Use scoped lifetimes for DbContexts, the shared connection, and the operations that use them.

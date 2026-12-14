@@ -57,7 +57,7 @@ Actor UserId is not an input to user operations; it comes from authentication.
 
 - All user resources, including the simulator endpoint, require authentication and ownership checks. Only catalog, registration, and login are public.
 - A quote checks the buyer's current available points without reserving them. Checkout rechecks state and available points under the approved locks.
-- Item additions and quantity updates require a positive whole quantity. Request validation runs before the cart or item lookup.
+- Item additions and quantity updates require a positive whole quantity. For requests with a nonpositive quantity, read-only validation preserves error precedence for cart ownership, Catalog acceptance, and the cart or item state before any mutation.
 - Quote and Checkout return 400 with `DiscountCapExceeded` when the selected discount exceeds 50% of the card total plus fees.
 - After checking cart ownership and the discount cap, a quote returns 400 with `InsufficientPoints` when the requested point count exceeds the balance minus reserved points. Checkout returns 409 with the same code when the available points cannot cover the requested reservation.
 - Change an item's amount by removing it and adding the new amount. No separate amount-edit operation or pre-payment order-creation API is required.
