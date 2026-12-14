@@ -21,7 +21,8 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         }
 
         var items = await database.ReadCartItemsAsync(cart.CartId, cancellationToken);
-        var pricing = new Cart(cart.PaymentInProgress, items).QuoteCheckout(command.Discount);
+        var purchaseCart = new Cart(cart.PaymentInProgress, items);
+        var pricing = purchaseCart.BeginCheckout(command.Discount);
         if (pricing.Error is { } error)
         {
             return new(error);
@@ -30,34 +31,35 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         var previousOrder = await LockAwaitingPaymentOrderAsync(cart, cancellationToken);
 
         await database.Carts.Where(row => row.CartId == cart.CartId)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, true), cancellationToken);
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.PaymentInProgress, purchaseCart.PaymentInProgress),
+                cancellationToken);
 
         var price = pricing.Quote!;
         if (previousOrder is not null)
         {
-            var previous = ToInfo(previousOrder);
-            if (Order.HasSameTerms(previous, items, command.Points, price.Discount))
+            var previousInfo = ToInfo(previousOrder);
+            var previous = ToDomain(previousInfo);
+            if (!previous.TryCancelForReplacement(items, command.Points, price.Discount, cart.PaymentInProgress))
             {
-                return new(Order: previous);
+                return new(Order: previousInfo);
             }
 
-            await database.Orders.Where(row => row.OrderId == previousOrder.OrderId)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, OrderStatus.Cancelled),
-                    cancellationToken);
+            await UpdateStatusAsync(previousInfo.Status, previous, cancellationToken);
         }
 
+        var purchase = Order.Start(cart.CartId, command.Points, price, items);
         var order = new OrderRow
         {
-            OrderId = Guid.NewGuid(),
-            CartId = cart.CartId,
+            OrderId = purchase.OrderId,
+            CartId = purchase.CartId,
             UserId = cart.UserId,
-            Status = OrderStatus.AwaitingPayment,
-            CardTotal = price.CardTotal,
-            Fee = price.Fee,
-            Points = command.Points,
-            Discount = price.Discount,
-            PayableAmount = price.PayableAmount,
-            Items = items.Select(item => new OrderItemRow { Amount = item.Amount, Quantity = item.Quantity }).ToList()
+            Status = purchase.Status,
+            CardTotal = purchase.Price.CardTotal,
+            Fee = purchase.Price.Fee,
+            Points = purchase.Points,
+            Discount = purchase.Price.Discount,
+            PayableAmount = purchase.Price.PayableAmount,
+            Items = purchase.Items.Select(item => new OrderItemRow { Amount = item.Amount, Quantity = item.Quantity }).ToList()
         };
         database.Orders.Add(order);
         await database.SaveChangesAsync(cancellationToken);
@@ -101,7 +103,8 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
             throw new InvalidOperationException("Applying a payment outcome requires a transaction.");
         }
 
-        var status = Order.ApplyPaymentOutcome(order.Status, succeeded);
+        var purchase = ToDomain(order);
+        purchase.ApplyPaymentOutcome(succeeded);
         var cart = database.Carts.Where(row => row.CartId == order.CartId && row.PaymentInProgress);
         var affected = succeeded
             ? await cart.ExecuteDeleteAsync(cancellationToken)
@@ -112,14 +115,12 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
             throw new InvalidOperationException("The originating cart has no payment in progress.");
         }
 
-        if (status == order.Status)
+        if (purchase.Status == order.Status)
         {
-            return status;
+            return purchase.Status;
         }
 
-        await database.Orders.Where(row => row.OrderId == order.OrderId)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
-        return status;
+        return await UpdateStatusAsync(order.Status, purchase, cancellationToken);
     }
 
     public async Task<OrderInfo?> LockOwnedAsync(Guid userId, Guid orderId, CancellationToken cancellationToken)
@@ -137,28 +138,36 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
         return matches.Count == 0 ? null : await FindAsync(userId, orderId, cancellationToken);
     }
 
-    public Task<OrderStatus> RecordIssuanceAsync(OrderInfo order, CancellationToken cancellationToken) =>
-        UpdateStatusAsync(order, Order.RecordIssuance(order.Status), cancellationToken);
+    public Task<OrderStatus> RecordIssuanceAsync(OrderInfo order, CancellationToken cancellationToken)
+    {
+        var purchase = ToDomain(order);
+        purchase.RecordIssuance();
+        return UpdateStatusAsync(order.Status, purchase, cancellationToken);
+    }
 
-    public Task<OrderStatus> CompleteAsync(OrderInfo order, CancellationToken cancellationToken) =>
-        UpdateStatusAsync(order, Order.Complete(order.Status), cancellationToken);
+    public Task<OrderStatus> CompleteAsync(OrderInfo order, CancellationToken cancellationToken)
+    {
+        var purchase = ToDomain(order);
+        purchase.Complete();
+        return UpdateStatusAsync(order.Status, purchase, cancellationToken);
+    }
 
     private async Task<OrderStatus> UpdateStatusAsync(
-        OrderInfo order, OrderStatus status, CancellationToken cancellationToken)
+        OrderStatus originalStatus, Order order, CancellationToken cancellationToken)
     {
         if (database.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("Updating a locked order requires a transaction.");
         }
 
-        var updated = await database.Orders.Where(row => row.OrderId == order.OrderId && row.Status == order.Status)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
+        var updated = await database.Orders.Where(row => row.OrderId == order.OrderId && row.Status == originalStatus)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, order.Status), cancellationToken);
         if (updated != 1)
         {
             throw new InvalidOperationException("The locked order no longer has the expected state.");
         }
 
-        return status;
+        return order.Status;
     }
 
     private async Task<OrderRow?> LockAwaitingPaymentOrderAsync(CartRow cart, CancellationToken cancellationToken)
@@ -181,4 +190,8 @@ internal sealed class Orders(PurchasingDbContext database) : IOrders
     private static OrderInfo ToInfo(OrderRow order) => new(order.OrderId, order.CartId, order.Status,
         order.CardTotal, order.Fee, order.Points, order.Discount, order.PayableAmount,
         order.Items.OrderBy(item => item.Amount).Select(item => new OrderItemInfo(item.Amount, item.Quantity)).ToArray());
+
+    private static Order ToDomain(OrderInfo order) => new(order.OrderId, order.CartId, order.Status, order.Points,
+        new(order.CardTotal, order.Fee, order.Discount, order.PayableAmount),
+        order.Items.Select(item => new OrderItem(item.Amount, item.Quantity)));
 }

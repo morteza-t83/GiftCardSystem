@@ -1,6 +1,6 @@
 # Main Use Cases
 
-Status: Finalized and approved. Implementation has not started.
+Status: Finalized and approved.
 
 References: [system design](system-design.md), [context map](context-map.md), [module contracts](module-contracts.md), [API](api.md), and [testing](testing.md).
 

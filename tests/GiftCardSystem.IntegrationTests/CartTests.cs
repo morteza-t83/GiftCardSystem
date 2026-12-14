@@ -229,6 +229,23 @@ public sealed class CartTests
     }
 
     [Fact]
+    public async Task SetQuantity_ShouldReturnNotFound_WhenInvalidQuantityTargetsMissingCart()
+    {
+        // Arrange
+        using var app = new GiftCardApplication();
+        using var buyer = app.CreateClient();
+        await AuthorizeNewBuyerAsync(buyer);
+        var missingCartId = Guid.NewGuid();
+
+        // Act
+        using var response = await buyer.PutAsJsonAsync($"/api/carts/{missingCartId}/items/{Guid.NewGuid()}",
+            new { quantity = 0 });
+
+        // Assert
+        await HttpAssertions.ErrorAsync(response, HttpStatusCode.NotFound, "CartNotFound");
+    }
+
+    [Fact]
     public async Task AddItem_ShouldRejectQuantity_WhenQuantityExceedsCartLimit()
     {
         // Arrange

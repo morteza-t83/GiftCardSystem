@@ -8,12 +8,8 @@ namespace GiftCardSystem.GiftCards.Application;
 
 internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvider clock) : IGiftCardIssuances
 {
-    public async Task<GiftCardIssuanceInfo?> FindAsync(Guid orderId, CancellationToken cancellationToken)
-    {
-        var issuance = await database.Issuances.AsNoTracking().Include(row => row.Cards)
-            .SingleOrDefaultAsync(row => row.OrderId == orderId, cancellationToken);
-        return issuance is null ? null : ToInfo(issuance);
-    }
+    public async Task<GiftCardIssuanceInfo?> FindAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await ReadAsync(orderId, cancellationToken) is { } issuance ? ToInfo(issuance) : null;
 
     public async Task<ReceiptConfirmationResult> ConfirmReceiptAsync(Guid orderId, int awardedPoints,
         CancellationToken cancellationToken)
@@ -23,27 +19,25 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
             throw new InvalidOperationException("Confirming receipt requires a transaction.");
         }
 
-        var issuance = await database.Issuances.AsNoTracking()
-            .SingleAsync(row => row.OrderId == orderId, cancellationToken);
-        if (ToReceipt(issuance) is { } existing)
+        var issuance = await ReadAsync(orderId, cancellationToken)
+            ?? throw new InvalidOperationException("The locked order must have an issuance.");
+        var created = issuance.ConfirmReceipt(awardedPoints, UtcNowAtDatabasePrecision());
+        var receipt = issuance.Receipt!;
+        if (created)
         {
-            return new(existing, Created: false);
+            var updated = await database.Issuances.Where(row => row.OrderId == orderId && row.ConfirmedAt == null)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.ConfirmedAt, receipt.ConfirmedAt)
+                    .SetProperty(row => row.AwardedPoints, receipt.AwardedPoints), cancellationToken);
+            if (updated != 1)
+            {
+                throw new InvalidOperationException("The locked order must have an unconfirmed issuance.");
+            }
         }
 
-        var now = clock.GetUtcNow().ToUniversalTime();
-        var confirmedAt = now.AddTicks(-(now.Ticks % 10));
-        var updated = await database.Issuances.Where(row => row.OrderId == orderId && row.ConfirmedAt == null)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.ConfirmedAt, confirmedAt)
-                .SetProperty(row => row.AwardedPoints, awardedPoints), cancellationToken);
-        if (updated != 1)
-        {
-            throw new InvalidOperationException("The locked order must have an unconfirmed issuance.");
-        }
-
-        return new(new(confirmedAt, awardedPoints), Created: true);
+        return new(new(receipt.ConfirmedAt, receipt.AwardedPoints), created);
     }
 
-    public async Task<GiftCardIssuanceInfo> IssueAsync(Guid orderId, IReadOnlyList<PurchasedCardItem> items,
+    public async Task<GiftCardIssuanceResult> IssueAsync(Guid orderId, IReadOnlyList<PurchasedCardItem> items,
         CancellationToken cancellationToken)
     {
         if (database.Database.CurrentTransaction is null)
@@ -51,55 +45,70 @@ internal sealed class GiftCardIssuances(GiftCardsDbContext database, TimeProvide
             throw new InvalidOperationException("Issuing Gift Cards requires a transaction.");
         }
 
-        var now = clock.GetUtcNow().ToUniversalTime();
-        var issuedAt = now.AddTicks(-(now.Ticks % 10));
+        if (await FindAsync(orderId, cancellationToken) is { } existing)
+        {
+            return new(existing, Created: false);
+        }
+
+        var issuedAt = UtcNowAtDatabasePrecision();
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var codes = new HashSet<Guid>();
-            var issuance = new GiftCardIssuanceRow
+            var issuance = GiftCardIssuance.Issue(orderId, items.Select(item => (item.Amount, item.Quantity)), issuedAt);
+            var row = new GiftCardIssuanceRow
             {
-                OrderId = orderId,
-                IssuedAt = issuedAt,
-                ExpiresAt = GiftCardValidity.ExpirationOf(issuedAt),
-                Cards = items.SelectMany(item => Enumerable.Range(0, item.Quantity)
-                    .Select(_ => new GiftCardRow { Code = CreateCode(codes), Amount = item.Amount })).ToList()
+                OrderId = issuance.OrderId,
+                IssuedAt = issuance.IssuedAt,
+                ExpiresAt = issuance.ExpiresAt,
+                Cards = issuance.Cards.Select(card => new GiftCardRow { Code = card.Code, Amount = card.Amount }).ToList()
             };
 
             try
             {
-                database.Issuances.Add(issuance);
+                database.Issuances.Add(row);
                 await database.SaveChangesAsync(cancellationToken);
-                return ToInfo(issuance);
+                return new(ToInfo(issuance), Created: true);
             }
             catch (DbUpdateException exception) when (exception.InnerException is PostgresException
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: GiftCardsDbContext.CardCodeConstraint })
             {
                 database.ChangeTracker.Clear();
             }
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: GiftCardsDbContext.IssuanceOrderConstraint })
+            {
+                database.ChangeTracker.Clear();
+                var recorded = await FindAsync(orderId, cancellationToken);
+                if (recorded is null)
+                {
+                    throw;
+                }
+
+                return new(recorded, Created: false);
+            }
         }
     }
 
-    private static Guid CreateCode(HashSet<Guid> codes)
+    private async Task<GiftCardIssuance?> ReadAsync(Guid orderId, CancellationToken cancellationToken)
     {
-        Guid code;
-        do
-        {
-            code = Guid.NewGuid();
-        }
-        while (!codes.Add(code));
-
-        return code;
+        var row = await database.Issuances.AsNoTracking().Include(issuance => issuance.Cards)
+            .SingleOrDefaultAsync(issuance => issuance.OrderId == orderId, cancellationToken);
+        return row is null ? null : new(row.OrderId, row.IssuedAt, row.ExpiresAt,
+            row.Cards.Select(card => new GiftCard(card.Code, card.Amount)),
+            row.ConfirmedAt is { } confirmedAt ? new(confirmedAt, row.AwardedPoints) : null);
     }
 
-    private static ReceiptConfirmationInfo? ToReceipt(GiftCardIssuanceRow issuance) =>
-        issuance.ConfirmedAt is { } confirmedAt ? new(confirmedAt, issuance.AwardedPoints) : null;
-
-    private GiftCardIssuanceInfo ToInfo(GiftCardIssuanceRow issuance)
+    private GiftCardIssuanceInfo ToInfo(GiftCardIssuance issuance)
     {
         var status = GiftCardValidity.StatusAt(issuance.ExpiresAt, clock.GetUtcNow());
         return new(issuance.OrderId, issuance.Cards.OrderBy(card => card.Amount).ThenBy(card => card.Code)
             .Select(card => new GiftCardInfo(card.Code, card.Amount, issuance.IssuedAt, issuance.ExpiresAt, status))
-            .ToArray(), ToReceipt(issuance));
+            .ToArray(), issuance.Receipt is { } receipt ? new(receipt.ConfirmedAt, receipt.AwardedPoints) : null);
+    }
+
+    private DateTimeOffset UtcNowAtDatabasePrecision()
+    {
+        var now = clock.GetUtcNow().ToUniversalTime();
+        return now.AddTicks(-(now.Ticks % 10));
     }
 }

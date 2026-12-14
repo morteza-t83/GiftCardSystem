@@ -1,6 +1,6 @@
 # Project Structure
 
-Status: Approved structure. Identity and Loyalty are implemented for the account slice.
+Status: Approved structure.
 
 ```text
 src/
@@ -8,9 +8,17 @@ src/
     Endpoints/
       Accounts/
       Authentication/
+      Carts/
+      Catalog/
       Common/
+      Orders/
+      Payments/
     Application/
+      Carts/
+      Checkout/
       Notifications/
+      Orders/
+      Payments/
       Registration/
     Composition/
     Infrastructure/
@@ -47,7 +55,7 @@ docs/
 - Domain contains the module's rules and aggregates and does not depend on DbContext.
 - Module Application implements local operations and invokes the domain model. The host's Application groups cross-module operations by feature, such as registration and notifications.
 - Module Infrastructure groups DbContexts and persisted models in `Persistence`. Each module owns its migrations. ASP.NET Core Identity persists users through `IdentityUserEntity` in the Identity module's Infrastructure.
-- Endpoints connects HTTP inputs and outputs to application operations; it is not the location for business formulas or business validation.
+- Endpoints validates HTTP input and connects it to application operations. Domain modules own business rules and formulas.
 - The transaction tool lives in the host's Infrastructure/Transactions and implements neither workflows nor business rules.
 - The payment simulator belongs to Payments infrastructure. Its state table is durable, and its transactions are independent of local outcome application.
 - Integration tests cover PostgreSQL behavior, shared transactions, rollback, concurrency, and recovery. Unit tests cover domain rules.
@@ -57,5 +65,5 @@ References: [context map](context-map.md), [use cases](use-cases.md), [module co
 ## HTTP requests and composition
 
 - Keep each HTTP feature's handlers, DTOs, validators, and mapping extensions together. Simple reads can return module information contracts directly. Keep the shared validation filter and error handling in `Endpoints/Common`.
-- Run request validators through ASP.NET Core endpoint filters before invoking handlers. ASP.NET Core handles JSON binding errors. Identity applies account policies such as password strength and username uniqueness.
+- Run request validators through ASP.NET Core endpoint filters before invoking handlers. ASP.NET Core handles JSON binding errors. Cart request validators reject nonpositive quantities after a read-only check for any higher-priority error. Purchasing still enforces quantity and cart-state invariants. Identity applies account policies such as password strength and username uniqueness.
 - Keep each module's registration file in its `Infrastructure` folder. Wire modules, host services, startup migrations, and OpenAPI in `Composition`. Use scoped lifetimes for DbContexts, the shared connection, and the operations that use them.

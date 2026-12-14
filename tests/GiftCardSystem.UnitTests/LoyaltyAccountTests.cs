@@ -12,12 +12,13 @@ public sealed class LoyaltyAccountTests
     {
         // Arrange
         var account = new LoyaltyAccount(Guid.NewGuid(), balance: 30, reservedPoints: 10);
+        var attemptId = Guid.NewGuid();
 
         // Act
-        var result = account.TryReserve(requested);
+        var result = account.TryReserve(attemptId, requested);
 
         // Assert
-        Assert.Equal(accepted, result);
+        Assert.Equal(accepted ? new PointReservation(attemptId, requested, PointReservationStatus.Reserved) : null, result);
         Assert.Equal(30, account.Balance);
         Assert.Equal(available, account.AvailablePoints);
     }
@@ -30,12 +31,13 @@ public sealed class LoyaltyAccountTests
     {
         // Arrange
         var account = new LoyaltyAccount(Guid.NewGuid(), balance: 30, reservedPoints: 10);
+        var reservation = new PointReservation(Guid.NewGuid(), 10, PointReservationStatus.Reserved);
 
         // Act
-        var status = account.Settle(10, PointReservationStatus.Reserved, succeeded);
+        var settled = account.Settle(reservation, succeeded);
 
         // Assert
-        Assert.Equal(succeeded ? PointReservationStatus.Consumed : PointReservationStatus.Released, status);
+        Assert.Equal(succeeded ? PointReservationStatus.Consumed : PointReservationStatus.Released, settled.Status);
         Assert.Equal(balance, account.Balance);
         Assert.Equal(0, account.ReservedPoints);
         Assert.Equal(available, account.AvailablePoints);
@@ -49,13 +51,29 @@ public sealed class LoyaltyAccountTests
         // Arrange
         var account = new LoyaltyAccount(Guid.NewGuid(), balance: 30, reservedPoints: 10);
         var terminal = consumed ? PointReservationStatus.Consumed : PointReservationStatus.Released;
+        var reservation = new PointReservation(Guid.NewGuid(), 10, terminal);
 
         // Act
-        var status = account.Settle(10, terminal, succeeded: consumed);
+        var settled = account.Settle(reservation, succeeded: consumed);
 
         // Assert
-        Assert.Equal(terminal, status);
+        Assert.Equal(reservation, settled);
         Assert.Equal(30, account.Balance);
         Assert.Equal(10, account.ReservedPoints);
+    }
+
+    [Fact]
+    public void AwardPurchasePoints_ShouldIncreaseAvailableBalance_WhenPaymentHasAWholePointPortion()
+    {
+        // Arrange
+        var account = new LoyaltyAccount(Guid.NewGuid(), balance: 30, reservedPoints: 10);
+
+        // Act
+        account.AwardPurchasePoints(12_000);
+
+        // Assert
+        Assert.Equal(32, account.Balance);
+        Assert.Equal(10, account.ReservedPoints);
+        Assert.Equal(22, account.AvailablePoints);
     }
 }

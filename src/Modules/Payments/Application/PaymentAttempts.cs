@@ -19,7 +19,7 @@ internal sealed class PaymentAttempts(PaymentsDbContext database) : IPaymentAtte
             ? []
             : await database.Attempts.Where(row => row.OrderId == order.OrderId)
                 .Select(row => row.Status).Distinct().ToArrayAsync(cancellationToken);
-        var attempt = new OrderPayment(order, outcomes).StartAttempt();
+        var attempt = new OrderPayment(order.OrderId).StartAttempt(order.PayableAmount, outcomes);
         if (payment is null)
         {
             database.OrderPayments.Add(new OrderPaymentRow { OrderId = order.OrderId });
@@ -33,7 +33,7 @@ internal sealed class PaymentAttempts(PaymentsDbContext database) : IPaymentAtte
             Status = attempt.Status
         });
         await database.SaveChangesAsync(cancellationToken);
-        return attempt;
+        return new(attempt.PaymentAttemptId, attempt.OrderId, attempt.Amount, attempt.Status);
     }
 
     public Task<PaymentAttemptInfo?> FindAsync(Guid attemptId, CancellationToken cancellationToken) =>
@@ -59,15 +59,17 @@ internal sealed class PaymentAttempts(PaymentsDbContext database) : IPaymentAtte
             throw new InvalidOperationException("The payment attempt changed before its outcome could be applied.");
         }
 
-        var status = OrderPayment.ApplyOutcome(persisted.Status, outcome);
-        if (status == persisted.Status)
+        var paymentAttempt = new PaymentAttempt(persisted.PaymentAttemptId, persisted.OrderId, persisted.Amount,
+            persisted.Status);
+        var recorded = new OrderPayment(payment.OrderId).ApplyOutcome(paymentAttempt, outcome);
+        if (recorded.Status == persisted.Status)
         {
             return (persisted, false);
         }
 
         await database.Attempts.Where(row => row.PaymentAttemptId == persisted.PaymentAttemptId)
-            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, status), cancellationToken);
-        return (persisted with { Status = status }, true);
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, recorded.Status), cancellationToken);
+        return (persisted with { Status = recorded.Status }, true);
     }
 
     private async Task<OrderPaymentRow?> LockOrderPaymentAsync(Guid orderId, CancellationToken cancellationToken)

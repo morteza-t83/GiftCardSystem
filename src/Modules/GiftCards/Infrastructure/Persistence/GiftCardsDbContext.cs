@@ -5,6 +5,7 @@ namespace GiftCardSystem.GiftCards.Infrastructure.Persistence;
 internal sealed class GiftCardsDbContext(DbContextOptions<GiftCardsDbContext> options) : DbContext(options)
 {
     internal const string CardCodeConstraint = "PK_GiftCards";
+    internal const string IssuanceOrderConstraint = "PK_Issuances";
 
     public DbSet<GiftCardIssuanceRow> Issuances => Set<GiftCardIssuanceRow>();
 

@@ -1,6 +1,6 @@
 # System Design
 
-Status: Finalized and approved. Implementation has not started.
+Status: Finalized and approved.
 
 This document defines the approved architecture and business rules. The [domain glossary](../GLOSSARY.md) is authoritative for terminology. Detailed responsibilities and interfaces are documented in the [context map](context-map.md), [module contracts](module-contracts.md), [use cases](use-cases.md), [project structure](project-structure.md), [API](api.md), and [testing strategy](testing.md).
 
@@ -103,7 +103,7 @@ Order and payment statuses use strongly typed enums with explicit numeric values
 
 | Persisted status | Numeric values |
 | --- | --- |
-| Order | AwaitingPayment = 0, Paid = 1 |
+| Order | AwaitingPayment = 0, Paid = 1, Cancelled = 2, AwaitingReceiptConfirmation = 3, Completed = 4 |
 | Payment Attempt and simulated payment | Pending = 0, Succeeded = 1, Failed = 2 |
 
 Keep assigned values stable. The status migrations convert existing rows from enum names to their corresponding integer values.
@@ -189,7 +189,7 @@ Fixed ordering reduces deadlock risk; transaction errors must still roll back th
 
 ## Architecture and project organization
 
-The application is a modular monolith using C#, .NET 10, ASP.NET Core 10, EF Core 10, and Npgsql's EF Core provider 10. PostgreSQL runs through Docker Compose. Exact patch versions and runtime settings are fixed during implementation.
+The application is a modular monolith using C#, .NET 10, ASP.NET Core 10, EF Core 10, and Npgsql's EF Core provider 10. PostgreSQL runs through Docker Compose. See the [README](../README.md) for runtime settings and local setup.
 
 Each data-owning module has an independent DbContext and schema in the shared database. Catalog currently has no persistent data. Separate contexts and schemas preserve ownership; a small shared transaction facility supports the current finite set of atomic workflows.
 
@@ -209,7 +209,7 @@ No frontend or separate pre-payment order-creation API is required. A quote is i
 
 ## Testing and assignment traceability
 
-The [testing strategy](testing.md) is finalized. No implementation or test execution is claimed by these documents.
+The [testing strategy](testing.md) defines the verification scenarios for the approved design.
 
 | Assignment expectation | Design and verification coverage |
 | --- | --- |
@@ -228,5 +228,3 @@ The [testing strategy](testing.md) is finalized. No implementation or test execu
 - [Npgsql EF Core provider 10 release notes](https://www.npgsql.org/efcore/release-notes/10.0.html).
 - [Guid.NewGuid documentation](https://learn.microsoft.com/en-us/dotnet/api/system.guid.newguid?view=net-8.0): UUIDv4 has 122 random bits and is not a substitute for a cryptographic key generator.
 - [PostgreSQL locking documentation](https://www.postgresql.org/docs/current/explicit-locking.html).
-
-The system design, contracts, examples, and testing requirements are finalized and user-approved. Implementation and specification generation remain separate subsequent steps.

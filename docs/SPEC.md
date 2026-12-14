@@ -60,7 +60,7 @@ Provide an HTTP API for account access, catalog browsing, cart management, price
 
 ### Architecture and ownership
 
-- Build a modular monolith with C#, .NET 10, ASP.NET Core 10, EF Core 10, and Npgsql's EF Core provider 10. Run PostgreSQL through Docker Compose. Determine exact patch versions and runtime settings during implementation.
+- Use a modular monolith with C#, .NET 10, ASP.NET Core 10, EF Core 10, and Npgsql's EF Core provider 10. Run PostgreSQL through Docker Compose. Project files and runtime configuration pin the versions and settings.
 - Use one C# project for each module and one for the API host. The host composes modules and runs cross-module workflows through public information contracts. Keep formulas and validation in their owning modules. Each data-owning module uses its own DbContext and schema in the shared database. Domain models are independent of DbContext. Transfer identifiers and information models at module boundaries.
 
 | Module | Ownership and model |
@@ -125,7 +125,7 @@ The approved routes and payload details are in the [HTTP API contract](api.md).
 ## Testing Decisions
 
 - Assert observable business outcomes, contract responses, and committed state. Use the HTTP API as the highest seam for a complete purchase and for sensitive access and response cases. Use public workflow or module contracts for PostgreSQL guarantees that need controlled failure injection, independent connections, or simulator restart. Use domain unit tests for business rules and a controlled clock.
-- Use two projects, UnitTests and IntegrationTests. Unit tests require neither HTTP nor a database. Integration tests use a dedicated real PostgreSQL database with independent initial state. Essential HTTP tests belong in IntegrationTests. Use fresh DbContexts to read committed results and independent connections and contexts for concurrency. The project is at the documentation stage. The approved [testing strategy](testing.md) defines the scenario baseline.
+- Use two projects, UnitTests and IntegrationTests. Unit tests require neither HTTP nor a database. Integration tests use a dedicated real PostgreSQL database with independent initial state. Essential HTTP tests belong in IntegrationTests. Use fresh DbContexts to read committed results and independent connections and contexts for concurrency. The approved [testing strategy](testing.md) defines the scenario baseline.
 
 | Coverage | Acceptance criteria |
 | --- | --- |
